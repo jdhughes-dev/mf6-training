@@ -31,9 +31,12 @@ LENGTH, WIDTH = 6096.0, 3810.0
 # m, the cell size of the truth grid (120 rows by 75 columns)
 TRUTH_CELL = 50.8
 LAKE, STREAM, COAST = "lak-1", "sfr-1", "coast"
-# m, the bottom of layer 1; the deepest part of the lake bed is flat at this
-# elevation
+# m, the deepest part of the lake bed, which is flat at this elevation, and the
+# bottom of layer 1, LAYER1_THICKNESS_UNDER_LAKE below it, so layer 1 has some
+# thickness under all of the lake
 LAKE_FLOOR = -1.524
+LAYER1_THICKNESS_UNDER_LAKE = 0.5
+LAYER1_BOTTOM = LAKE_FLOOR - LAYER1_THICKNESS_UNDER_LAKE
 # m, the lake level that sets which cells are lake cells; it is the highest the
 # lake reaches in the advanced models
 LAKE_EXTENT = 6.5

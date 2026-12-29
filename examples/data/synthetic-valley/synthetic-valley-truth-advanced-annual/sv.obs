@@ -1,0 +1,50 @@
+BEGIN options
+  PRINT_INPUT
+END options
+
+BEGIN continuous  FILEOUT  sv.gwf.aq.csv
+  aq01-i2-j17  head  5 8 53
+  aq02-i3-j10  head  4 11 32
+  aq03-i6-j20  head  4 20 62
+  aq04-i12-j22  head  4 38 68
+  aq05-i14-j11  head  5 44 35
+  aq06-i16-j18  head  4 50 56
+  aq07-i17-j1  head  4 53 5
+  aq08-i18-j6  head  4 56 20
+  aq09-i19-j11  head  4 59 35
+  aq10-i18-j22  head  4 56 68
+  aq11-i26-j5  head  4 80 17
+  aq12-i27-j11  head  4 83 35
+  aq13-i28-j23  head  4 86 71
+  aq14-i30-j6  head  4 92 20
+  aq15-i33-j14  head  5 101 44
+  aq16-i36-j1  head  4 110 5
+  aq17-i37-j22  head  4 113 68
+END continuous  FILEOUT  sv.gwf.aq.csv
+
+BEGIN continuous  FILEOUT  sv.gwf.scenario.csv
+  reilly  head  5 17 44
+  vc  head  5 104 47
+  dw  head  1 68 59
+END continuous  FILEOUT  sv.gwf.scenario.csv
+
+BEGIN continuous  FILEOUT  sv.gwf.wt.csv
+  wt01-i2-j17  head  1 8 53
+  wt02-i3-j10  head  1 11 32
+  wt03-i6-j20  head  1 20 62
+  wt04-i12-j22  head  1 38 68
+  wt05-i14-j11  head  1 44 35
+  wt06-i16-j18  head  1 50 56
+  wt07-i17-j1  head  1 53 5
+  wt08-i18-j6  head  1 56 20
+  wt09-i19-j11  head  1 59 35
+  wt10-i18-j22  head  1 56 68
+  wt11-i26-j5  head  1 80 17
+  wt12-i27-j11  head  1 83 35
+  wt13-i28-j23  head  1 86 71
+  wt14-i30-j6  head  1 92 20
+  wt15-i33-j14  head  1 101 44
+  wt16-i36-j1  head  1 110 5
+  wt17-i37-j22  head  1 113 68
+END continuous  FILEOUT  sv.gwf.wt.csv
+

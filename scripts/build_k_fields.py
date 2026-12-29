@@ -6,7 +6,8 @@ lower aquifer (layers 4 and 5) are spatially correlated random fields made by
 moving average (pypestutils fieldgen2d_sva), one for each aquifer; the lower
 aquifer's is chosen to be high at the pumping and prediction wells. The clay
 (layer 3), its vertical hydraulic conductivity, and the layer bottoms are
-interpolated from the structured truth dataset. Layer 3 cells without clay are
+interpolated from the structured truth dataset, except the flat bottom of layer
+1, which is below the lake floor. Layer 3 cells without clay are
 vertical pass-through cells (idomain -1) with no thickness. Run inside the
 pixi environment, e.g.
 
@@ -21,7 +22,7 @@ import xarray as xr
 from pypestutils.pestutilslib import PestUtilsLib
 from scipy.interpolate import RegularGridInterpolator
 from scipy.ndimage import distance_transform_edt
-from sv_surface import AQUIFER, DATA_ROOT, LENGTH, TRUTH_CELL, WIDTH
+from sv_surface import AQUIFER, DATA_ROOT, LAYER1_BOTTOM, LENGTH, TRUTH_CELL, WIDTH
 
 TRUTH = DATA_ROOT / "data/synthetic_valley_truth.nc"
 NLAY = 5
@@ -144,6 +145,8 @@ def main(argv=None):
             for k in range(NLAY)
         ]
     )
+    # layer 1 has a flat bottom below the lake floor
+    botm[0] = LAYER1_BOTTOM
     idomain = np.ones((NLAY, xx.size), dtype=np.int8)
     k = np.empty((NLAY, xx.size))
     for n in range(xx.size):
