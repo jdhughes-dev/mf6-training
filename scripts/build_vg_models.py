@@ -22,6 +22,7 @@ import shutil
 import flopy
 import numpy as np
 import pandas as pd
+import shapely
 import xarray as xr
 from flopy.utils.gridintersect import GridIntersect
 from shapely.geometry import LineString
@@ -320,7 +321,12 @@ def build(kind, grid_ws, dest, variant, shape=None):
 
     surface = Surface()
     members = surface.members(vmap.grid)
-    top, lake, bed = surface.cells(members)
+    lake = None
+    if shape is None:
+        # the shore is on the Voronoi cell faces, so the lake cells are those
+        # inside it
+        lake = shapely.contains_xy(surface.shoreline(), vmap.xc, vmap.yc)
+    top, lake, bed = surface.cells(members, lake)
     # layer 3 is the clay; where there is no clay its cells pass water straight
     # between layers 2 and 4 and have no thickness
     k11, botm, idomain, clay = aquifer_properties(vmap)

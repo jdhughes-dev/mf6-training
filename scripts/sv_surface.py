@@ -21,6 +21,7 @@ import pandas as pd
 import xarray as xr
 from matplotlib.path import Path
 from scipy import ndimage
+from shapely.geometry import Polygon, box
 
 DATA_ROOT = pl.Path(__file__).resolve().parents[1] / "examples/data/synthetic-valley"
 TOPOGRAPHY = DATA_ROOT / "data/synthetic_valley_topography.nc"
@@ -37,8 +38,12 @@ LAKE, STREAM, COAST = "lak-1", "sfr-1", "coast"
 LAKE_FLOOR = -1.524
 LAYER1_THICKNESS_UNDER_LAKE = 0.5
 LAYER1_BOTTOM = LAKE_FLOOR - LAYER1_THICKNESS_UNDER_LAKE
-# m, the lake level that sets which cells are lake cells; it is the highest the
-# lake reaches in the advanced models
+# m, how far the simplified lake shore may depart from the flooded area, how
+# close to the model edge it may come, and the spacing of its points, which is
+# even so a Voronoi grid can put its faces on the shore without simplifying it
+SHORE_TOLERANCE, SHORE_MARGIN, SHORE_SPACING = 10.0, 40.0, 40.0
+# m, the lake level whose flooded area is the lake's largest extent, which sets
+# which cells are lake cells
 LAKE_EXTENT = 6.5
 # m, the lake level at which the lake would spill over the ridge to the south;
 # the table of lake volume and area runs from LAKE_FLOOR to this level
@@ -195,21 +200,52 @@ class Surface:
             members.append(m)
         return members
 
-    def cells(self, members):
+    def cells(self, members, lake=None):
         """The top of each model cell, whether it is a lake cell, and its lake bed.
 
-        The lake bed is the mean elevation of the part of the cell under water,
-        no lower than the bottom of layer 1, and NaN outside the lake.
+        Without ``lake``, a cell is a lake cell where at least half of it is
+        under water at LAKE_EXTENT. The lake bed is the mean elevation of the
+        part of the cell under water, or of all of it if none is, no lower than
+        the lake floor, and NaN outside the lake.
         """
         z = self.z.ravel()
         water = self.flooded(LAKE_EXTENT).ravel()
         top = np.array([z[m].mean() for m in members])
-        lake = np.array([water[m].mean() >= 0.5 for m in members])
+        if lake is None:
+            lake = np.array([water[m].mean() >= 0.5 for m in members])
         bed = np.full(len(members), np.nan)
         for n in np.nonzero(lake)[0]:
             m = members[n]
-            bed[n] = max(z[m[water[m]]].mean(), LAKE_FLOOR)
+            wet = m[water[m]] if water[m].any() else m
+            bed[n] = max(z[wet].mean(), LAKE_FLOOR)
         return top, lake, bed
+
+    def shoreline(self):
+        """The lake shore at LAKE_EXTENT as a polygon, simplified to within
+        SHORE_TOLERANCE, kept at least SHORE_MARGIN from the model edge, and with
+        points SHORE_SPACING apart."""
+        import matplotlib
+
+        matplotlib.use("Agg")
+        import matplotlib.pyplot as plt
+
+        water = self.flooded(LAKE_EXTENT).astype(float)
+        x = (np.arange(self.ncol) + 0.5) * self.cell
+        y = self.nrow * self.cell - (np.arange(self.nrow) + 0.5) * self.cell
+        contour = plt.contour(x, y, water, levels=[0.5])
+        path = max(contour.allsegs[0], key=len)
+        plt.close()
+        poly = Polygon(path).buffer(0).simplify(SHORE_TOLERANCE)
+        edge = box(
+            SHORE_MARGIN,
+            SHORE_MARGIN,
+            self.ncol * self.cell - SHORE_MARGIN,
+            self.nrow * self.cell - SHORE_MARGIN,
+        )
+        ring = poly.intersection(edge).exterior
+        n = int(np.ceil(ring.length / SHORE_SPACING))
+        distances = np.linspace(0.0, ring.length, n, endpoint=False)
+        return Polygon([ring.interpolate(d).coords[0] for d in distances])
 
     def stage_table(self):
         """Lake volume and surface area at each lake level, from the lake floor
