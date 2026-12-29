@@ -84,6 +84,14 @@ rasterstats = ">=0.21.0,<0.22"
 pymetis = "*"
 h5py = "*"
 
+# Packages that are not on conda-forge. pypestutils generates the
+# synthetic-valley hydraulic conductivity fields, and modflow-grid-utils builds
+# its Voronoi grid with the lake shore on cell faces. Both ship wheels for every
+# platform above.
+[pypi-dependencies]
+pypestutils = ">=0.3.0"
+modflow-grid-utils = ">=0.1.1"
+
 [tasks]
 # Complete the setup once `pixi install` has created the environment: MODFLOW 6,
 # the MODFLOW-family executables, and the git pre-commit hook. The steps run in
