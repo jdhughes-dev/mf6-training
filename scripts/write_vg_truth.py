@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-"""Write the synthetic-valley Voronoi-grid truth from a run of the advanced model.
+"""Write the synthetic-valley truth from a run of the truth model.
 
 The heads in every cell at the end of each stress period, the cell geometry,
 and the observed series go in examples/data/synthetic-valley/data, for sampling
@@ -18,7 +18,7 @@ import pandas as pd
 import xarray as xr
 
 DATA_ROOT = pl.Path(__file__).resolve().parents[1] / "examples/data/synthetic-valley"
-MODEL = DATA_ROOT / "synthetic-valley-vg-advanced-annual"
+MODEL = DATA_ROOT / "synthetic-valley-truth-advanced-annual"
 DEST = DATA_ROOT / "data/synthetic_valley_vg_truth.nc"
 # heads at or above this are dry or inactive cells
 HDRY = 1.0e20
@@ -31,11 +31,13 @@ def main(argv=None):
     args = parser.parse_args(argv)
 
     sim = flopy.mf6.MFSimulation.load(
-        sim_ws=args.model, verbosity_level=0, load_only=["disv", "npf"]
+        sim_ws=args.model, verbosity_level=0, load_only=["dis", "disv", "npf"]
     )
     gwf = sim.get_model()
-    disv = gwf.disv
-    nlay, ncpl = disv.nlay.data, disv.ncpl.data
+    # a structured grid is written with its cells numbered row by row
+    dis = gwf.get_package("disv") or gwf.get_package("dis")
+    nlay = dis.nlay.data
+    ncpl = gwf.modelgrid.ncpl
 
     hds = flopy.utils.HeadFile(args.model / "sv.hds")
     times = np.array(hds.get_times())
@@ -47,12 +49,12 @@ def main(argv=None):
     ds = xr.Dataset(
         {
             "heads": (("time", "layer", "cell"), head.astype(np.float32)),
-            "x": ("cell", gwf.modelgrid.xcellcenters),
-            "y": ("cell", gwf.modelgrid.ycellcenters),
-            "top": ("cell", disv.top.array),
-            "bottom": (("layer", "cell"), disv.botm.array),
-            "idomain": (("layer", "cell"), disv.idomain.array),
-            "k": (("layer", "cell"), gwf.npf.k.array),
+            "x": ("cell", gwf.modelgrid.xcellcenters.ravel()),
+            "y": ("cell", gwf.modelgrid.ycellcenters.ravel()),
+            "top": ("cell", dis.top.array.ravel()),
+            "bottom": (("layer", "cell"), dis.botm.array.reshape(nlay, ncpl)),
+            "idomain": (("layer", "cell"), dis.idomain.array.reshape(nlay, ncpl)),
+            "k": (("layer", "cell"), gwf.npf.k.array.reshape(nlay, ncpl)),
         },
         coords={"time": times, "layer": layer, "cell": cell},
     )
