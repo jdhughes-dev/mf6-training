@@ -24,6 +24,12 @@ from scipy import ndimage
 
 DATA_ROOT = pl.Path(__file__).resolve().parents[1] / "examples/data/synthetic-valley"
 TOPOGRAPHY = DATA_ROOT / "data/synthetic_valley_topography.nc"
+# the aquifer properties on the truth grid, written by scripts/build_k_fields.py
+AQUIFER = DATA_ROOT / "data/synthetic_valley_aquifer.nc"
+# m, the length (north-south) and width (east-west) of the model area
+LENGTH, WIDTH = 6096.0, 3810.0
+# m, the cell size of the truth grid (120 rows by 75 columns)
+TRUTH_CELL = 50.8
 LAKE, STREAM, COAST = "lak-1", "sfr-1", "coast"
 # m, the bottom of layer 1; the deepest part of the lake bed is flat at this
 # elevation
