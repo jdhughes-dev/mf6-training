@@ -59,7 +59,9 @@ def build_one(kind, sample_frequency, dest, surface, cond_mult=1.0, name="sv"):
         shutil.rmtree(dest)
     sim.set_sim_path(dest)
     sim.write_simulation(silent=True)
-    update(kind, dest, surface, model_ws("advanced", sample_frequency))
+    update(
+        kind, dest, surface, model_ws("advanced", sample_frequency), sample_frequency
+    )
     return spd
 
 

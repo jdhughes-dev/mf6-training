@@ -53,10 +53,6 @@ SEAWATER_CONCENTRATION = 35.0
 # m, a reach shorter than this, where the stream clips a cell corner, is added
 # to the reach below it
 MIN_REACH_LENGTH = 5.0
-# the share of the precipitation that infiltrates the land and the dry lake bed;
-# it keeps the steady-state stream outflow near 56,800 m3/d, what it was before
-# the lake bed took recharge
-INFILTRATION_FACTOR = 0.92
 
 
 class VoronoiMap:
@@ -626,7 +622,6 @@ def build_advanced_boundaries(
     # that change from year to year come from a time series
     fields = ("finf", "pet", "extdp", "extwc", "ha", "hroot", "rootact")
     values = period_values(s.uzf.perioddata.get_data(), sim_s.tdis.nper.data, fields)
-    values["finf"] = [INFILTRATION_FACTOR * v for v in values["finf"]]
     series = {}
     row = []
     for f in fields:
@@ -662,16 +657,15 @@ def build_advanced_boundaries(
         stress_period_data={0: [(c, "rch_rate", "lake-bed") for c, _ in lake_cells]},
     )
     stepwise_ts(rch, "sv.rch.ts", sim_s, {"rch_rate": values["finf"]})
+    # no boundnames, which FloPy 3.11 cannot read back in an EVT file
     evt = flopy.mf6.ModflowGwfevt(
         gwf,
         pname="evt-lake",
         filename="sv.evt",
-        boundnames=True,
         maxbound=len(lake_cells),
         stress_period_data={
             0: [
-                (c, top[icpl], "evt_rate", values["extdp"][0], "lake-bed")
-                for c, icpl in lake_cells
+                (c, top[icpl], "evt_rate", values["extdp"][0]) for c, icpl in lake_cells
             ]
         },
     )

@@ -17,6 +17,8 @@ BEGIN packages
   obs6  sv.obs  obs_2
   mvr6  sv.mvr  mvr
   drn6  sv.drn  drn-1
+  rch6  sv.rch  rch-lake
+  evt6  sv.evt  evt-lake
   GHB6  sv.ghb  ghb-1
 END packages
 

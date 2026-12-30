@@ -6,8 +6,8 @@ lower aquifer (layers 4 and 5) are spatially correlated random fields made by
 moving average (pypestutils fieldgen2d_sva), one for each aquifer; the lower
 aquifer's is chosen to be high at the pumping and prediction wells. The clay
 (layer 3), its vertical hydraulic conductivity, and the layer bottoms are
-interpolated from the structured truth dataset, except the flat bottom of layer
-1, which is below the lake floor. Layer 3 cells without clay are
+interpolated from the source dataset, the original structured truth, except the
+flat bottom of layer 1, which is below the lake floor. Layer 3 cells without clay are
 vertical pass-through cells (idomain -1) with no thickness. Run inside the
 pixi environment, e.g.
 
@@ -24,17 +24,18 @@ from scipy.interpolate import RegularGridInterpolator
 from scipy.ndimage import distance_transform_edt
 from sv_surface import AQUIFER, DATA_ROOT, LAYER1_BOTTOM, LENGTH, TRUTH_CELL, WIDTH
 
-TRUTH = DATA_ROOT / "data/synthetic_valley_truth.nc"
+# the original structured truth (40 rows by 25 columns)
+SOURCE = DATA_ROOT / "data/synthetic_valley_source.nc"
 NLAY = 5
 UPPER, CLAY, LOWER = (0, 1), 2, (3, 4)
 # the mean and standard deviation of log10 K of the upper aquifer, those of
-# layers 1 and 2 of the structured truth (a geometric mean of 63.6 m/d)
+# layers 1 and 2 of the source dataset (a geometric mean of 63.6 m/d)
 UPPER_LOG_MEAN, LOG_SD = 1.8033, 0.1644
 # the lower aquifer is this many times as conductive as the upper aquifer
 LOWER_K_MULTIPLIER = 7.0
 # m, the sizes of the long- and short-range exponential averaging functions,
 # and the share of the variance in the short-range field; together they
-# reproduce the semivariogram of the structured truth's log10 K
+# reproduce the semivariogram of the source dataset's log10 K
 LONG_AA, SHORT_AA, SHORT_SHARE = 500.0, 75.0, 0.2
 # random number seeds of the upper and lower aquifer fields; the short-range
 # field of each uses the seed plus one; LOWER_SEED is the first seed from
@@ -127,21 +128,21 @@ def main(argv=None):
     )
     lib.free_all_memory()
 
-    truth = xr.open_dataset(TRUTH)
-    tx, ty = truth["x"].values, truth["y"].values
+    source = xr.open_dataset(SOURCE)
+    tx, ty = source["x"].values, source["y"].values
     # the clay is where the interpolated clay indicator is at least one half
-    clay = interpolate(truth["clay_location"].values.astype(float), tx, ty, xx, yy)
+    clay = interpolate(source["clay_location"].values.astype(float), tx, ty, xx, yy)
     clay = clay >= 0.5
     # the clay's vertical K is interpolated in log10, with the cells outside the
     # clay taking the value of the nearest clay cell first
-    kv = truth["clay_kv"].values
-    outside = truth["clay_location"].values != 1
+    kv = source["clay_kv"].values
+    outside = source["clay_location"].values != 1
     _, (ii, jj) = distance_transform_edt(outside, return_indices=True)
     clay_kv = 10.0 ** interpolate(np.log10(kv[ii, jj]), tx, ty, xx, yy)
 
     botm = np.array(
         [
-            interpolate(truth[f"bottom_layer{k + 1}"].values, tx, ty, xx, yy)
+            interpolate(source[f"bottom_layer{k + 1}"].values, tx, ty, xx, yy)
             for k in range(NLAY)
         ]
     )

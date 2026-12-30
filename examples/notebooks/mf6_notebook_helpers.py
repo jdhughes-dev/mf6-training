@@ -256,14 +256,16 @@ def load_land_surface():
 def load_truth():
     """The true heads and observed series of the valley.
 
-    An xarray Dataset from the Voronoi-grid advanced model
-    (examples/data/synthetic-valley/data/synthetic_valley_vg_truth.nc): heads in
-    every cell at the end of each stress period, the cell centers and layer
-    bottoms, and the observed series (``obs_<name>``) on the same times.
+    An xarray Dataset from the truth model, the advanced model on a regular grid
+    of 50.8 m cells (examples/data/synthetic-valley/data/synthetic_valley_truth.nc):
+    heads in every cell at the end of each stress period, the layer elevations
+    and hydraulic conductivity, the observed series (``obs_<name>``) on the same
+    times, and the hydraulic conductivity, layer bottoms, and heads on the
+    structured grid (``*_structured``).
     """
     import xarray as xa
 
-    path = pl.Path("../data/synthetic-valley/data/synthetic_valley_vg_truth.nc")
+    path = pl.Path("../data/synthetic-valley/data/synthetic_valley_truth.nc")
     return xa.open_dataset(path)
 
 

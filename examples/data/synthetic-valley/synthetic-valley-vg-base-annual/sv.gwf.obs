@@ -3,52 +3,52 @@ BEGIN options
 END options
 
 BEGIN continuous  FILEOUT  sv.gwf.aq.csv
-  aq01-i2-j17  head  5 5407
-  aq02-i3-j10  head  4 438
-  aq03-i6-j20  head  4 5806
-  aq04-i12-j22  head  4 5668
-  aq05-i14-j11  head  5 3215
-  aq06-i16-j18  head  4 5966
-  aq07-i17-j1  head  4 5255
-  aq08-i18-j6  head  4 5129
-  aq09-i19-j11  head  4 5523
-  aq10-i18-j22  head  4 5564
-  aq11-i26-j5  head  4 4113
-  aq12-i27-j11  head  4 3949
-  aq13-i28-j23  head  4 5576
-  aq14-i30-j6  head  4 2666
-  aq15-i33-j14  head  5 3938
-  aq16-i36-j1  head  4 5337
-  aq17-i37-j22  head  4 5547
+  aq01-i2-j17  head  5 5948
+  aq02-i3-j10  head  4 940
+  aq03-i6-j20  head  4 6136
+  aq04-i12-j22  head  4 6042
+  aq05-i14-j11  head  5 589
+  aq06-i16-j18  head  4 6425
+  aq07-i17-j1  head  4 6033
+  aq08-i18-j6  head  4 6471
+  aq09-i19-j11  head  4 6271
+  aq10-i18-j22  head  4 6418
+  aq11-i26-j5  head  4 4377
+  aq12-i27-j11  head  4 4551
+  aq13-i28-j23  head  4 5869
+  aq14-i30-j6  head  4 2781
+  aq15-i33-j14  head  5 2314
+  aq16-i36-j1  head  4 5895
+  aq17-i37-j22  head  4 5827
 END continuous  FILEOUT  sv.gwf.aq.csv
 
 BEGIN continuous  FILEOUT  sv.gwf.scenario.csv
-  reilly  head  5 2081
-  vc  head  5 2076
-  dw  head  1 6064
+  reilly  head  5 821
+  vc  head  5 858
+  dw  head  1 6505
 END continuous  FILEOUT  sv.gwf.scenario.csv
 
 BEGIN continuous  FILEOUT  sv.gwf.wt.csv
-  wt01-i2-j17  head  1 5407
-  wt02-i3-j10  head  1 438
-  wt03-i6-j20  head  1 5806
-  wt04-i12-j22  head  1 5668
-  wt05-i14-j11  head  1 3215
-  wt06-i16-j18  head  1 5966
-  wt07-i17-j1  head  1 5255
-  wt08-i18-j6  head  1 5129
-  wt09-i19-j11  head  1 5523
-  wt10-i18-j22  head  1 5564
-  wt11-i26-j5  head  1 4113
-  wt12-i27-j11  head  1 3949
-  wt13-i28-j23  head  1 5576
-  wt14-i30-j6  head  1 2666
-  wt15-i33-j14  head  1 3938
-  wt16-i36-j1  head  1 5337
-  wt17-i37-j22  head  1 5547
+  wt01-i2-j17  head  1 5948
+  wt02-i3-j10  head  1 940
+  wt03-i6-j20  head  1 6136
+  wt04-i12-j22  head  1 6042
+  wt05-i14-j11  head  1 589
+  wt06-i16-j18  head  1 6425
+  wt07-i17-j1  head  1 6033
+  wt08-i18-j6  head  1 6471
+  wt09-i19-j11  head  1 6271
+  wt10-i18-j22  head  1 6418
+  wt11-i26-j5  head  1 4377
+  wt12-i27-j11  head  1 4551
+  wt13-i28-j23  head  1 5869
+  wt14-i30-j6  head  1 2781
+  wt15-i33-j14  head  1 2314
+  wt16-i36-j1  head  1 5895
+  wt17-i37-j22  head  1 5827
 END continuous  FILEOUT  sv.gwf.wt.csv
 
 BEGIN continuous  FILEOUT  sv.lake.obs.csv
-  lake-stage  head  1 3773
+  lake-stage  head  1 4247
 END continuous  FILEOUT  sv.lake.obs.csv
 

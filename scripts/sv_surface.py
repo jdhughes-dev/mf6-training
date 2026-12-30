@@ -54,9 +54,11 @@ TABLE_STEP = 0.1524
 # specific yield of the base models' lake cells, which store water as open water
 AQUIFER_SY, LAKE_SY = 0.1, 1.0
 # m/d, the horizontal hydraulic conductivity of the base models' lake cells,
-# high enough to keep the lake surface flat, and the ratio of vertical to
-# horizontal hydraulic conductivity in them
-LAKE_K, LAKE_K33 = 609600.0, 2000000.0
+# high enough to keep the lake surface flat (within about 0.01 m) but not so
+# high that the Voronoi-grid base model, with its many small lake cells, is
+# slow to solve, and the ratio of vertical to horizontal hydraulic conductivity
+# in them
+LAKE_K, LAKE_K33 = 60960.0, 1.0
 # m, the models start from their steady-state heads, each changed by a random
 # amount between -START_OFFSET and START_OFFSET, so a run does not begin at the
 # answer; START_SEED makes the random amounts the same on every rebuild
@@ -71,9 +73,12 @@ DRAIN_DEPTH = 0.1524
 # the base models' recharge on the land is the advanced models' infiltration
 # minus their potential evapotranspiration, times this factor; the factor puts
 # the structured base model's steady-state heads at the observation wells about
-# 0.27 m below the true heads on average, as they were before the land surface
-# raster was used
+# 0.2 m below the true heads on average
 BASE_RECHARGE_SCALE = 2.08
+# the share of the precipitation that infiltrates the land and the dry lake bed
+# in the advanced models; it keeps the steady-state stream outflow near
+# 56,800 m3/d, what it was before the lake bed took recharge
+INFILTRATION_FACTOR = 0.92
 
 
 def drainage(top, neighbors, outlets):

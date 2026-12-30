@@ -1,9 +1,11 @@
 #!/usr/bin/env python
-"""Add the land surface, lake, and seepage drains to the structured synthetic-valley models.
+"""Add the aquifer, land surface, lake, and seepage drains to the structured synthetic-valley models.
 
-The top of each cell is the mean land surface elevation over the cell, from
-the 15.24 m raster described in scripts/sv_surface.py, and layer 1 is
-convertible, so its saturated thickness follows the water table.
+The hydraulic conductivity, layer bottoms, and clay come from the aquifer
+dataset (scripts/build_k_fields.py), upscaled to the structured cells. The top
+of each cell is the mean land surface elevation over the cell, from the
+15.24 m raster described in scripts/sv_surface.py, and layer 1 is convertible,
+so its saturated thickness follows the water table.
 
 In the base model the lake is a set of layer 1 cells with a very high
 hydraulic conductivity, whose top is the lake surface at its highest level;
@@ -12,11 +14,12 @@ recharge on the land is the advanced model's infiltration minus its potential
 evapotranspiration, scaled (see BASE_RECHARGE_SCALE).
 
 In the advanced model the lake sits on top of the aquifer and leaks through its
-bed to the layer 1 cell beneath it, or to layer 2 where the lake bed is at the
-bottom of layer 1 and the layer 1 cell passes water straight through. A table
-gives the lake volume and area at each lake level. There are no unsaturated
-zone (UZF) cells under the lake, and the runoff of each UZF cell is sent to
-where it drains over the land surface: the lake or a stream reach.
+bed to the layer 1 cell beneath it. A table gives the lake volume and area at
+each lake level. There are no unsaturated zone (UZF) cells under the lake;
+recharge and evapotranspiration at the land rates are applied to the lake bed
+instead, and stop where the lake covers it. The infiltration is
+INFILTRATION_FACTOR times the precipitation, and the runoff of each UZF cell is
+sent to where it drains over the land surface: the lake or a stream reach.
 
 In both models, groundwater that reaches the land surface away from the lake
 and the stream is removed by seepage drains; in the advanced model that water
@@ -33,16 +36,18 @@ import shutil
 
 import flopy
 import numpy as np
+import pandas as pd
 import xarray as xr
 from scipy.ndimage import distance_transform_edt
 from sv_surface import (
+    AQUIFER,
     AQUIFER_SY,
     BASE_RECHARGE_SCALE,
     COAST,
     DATA_ROOT,
+    INFILTRATION_FACTOR,
     LAKE,
     LAKE_EXTENT,
-    LAKE_FLOOR,
     LAKE_K,
     LAKE_K33,
     LAKE_SY,
@@ -69,6 +74,7 @@ CHANGED = (
     "drn",
     "sfr",
     "sto",
+    "maw",
 )
 # m, the head-change criterion of the advanced models' linear solver; it is
 # tight enough that the runoff and seepage the Water Mover sends to a short
@@ -81,9 +87,12 @@ LAND_SURFACE = DATA_ROOT / "data/synthetic_valley_land_surface.nc"
 # runoff_to values for runoff that goes to the lake or leaves at the coast; a
 # value of 0 or more is the stream reach (numbered from 0)
 TO_LAKE, TO_COAST = -1, -2
-# the line that adds the drains to the model name file, which is otherwise left
-# as it is
+# the precipitation of each stress period, by temporal discretization
+TEMPORAL = DATA_ROOT / "data/temporal_data_{}.parquet"
+# the lines that add the drains, and the advanced models' lake-bed recharge and
+# evapotranspiration, to the model name file, which is otherwise left as it is
 DRN_ENTRY = "  drn6  sv.drn  drn-1"
+LAKE_BED_ENTRIES = ("  rch6  sv.rch  rch-lake", "  evt6  sv.evt  evt-lake")
 
 
 def aquifer_storage(sto, nrow, ncol):
@@ -105,15 +114,64 @@ def aquifer_storage(sto, nrow, ncol):
     return iconvert, ss, sy
 
 
-def aquifer_k(k, nrow, ncol):
-    """Layer 1 hydraulic conductivity of the aquifer.
+def blocks(arr, nrow, ncol):
+    """(..., cell, member) array of the fine cells in each of nrow by ncol
+    coarse cells, from a (..., y, x) array of the fine grid."""
+    lead = arr.shape[:-2]
+    f = arr.shape[-2] // nrow
+    arr = arr.reshape(*lead, nrow, f, ncol, f).swapaxes(-3, -2)
+    return arr.reshape(*lead, nrow * ncol, f * f)
 
-    The high values of the base model's lake cells are replaced by the value of
-    the nearest aquifer cell.
+
+def upscaled_aquifer(nrow, ncol):
+    """Hydraulic conductivity, layer bottoms, idomain, and clay of the structured
+    cells, each a block of cells of the aquifer dataset.
+
+    K is the geometric mean of the block and each bottom its mean. A cell has
+    clay where most of its block does, with the mean thickness and the geometric
+    mean vertical K of that clay; elsewhere layer 3 passes water straight
+    between layers 2 and 4.
     """
-    lake = (k >= 0.1 * LAKE_K).reshape(nrow, ncol)
-    _, (ii, jj) = distance_transform_edt(lake, return_indices=True)
-    return k.reshape(nrow, ncol)[ii, jj].ravel()
+    aquifer = xr.open_dataset(AQUIFER)
+    nlay = aquifer["layer"].size
+    f = aquifer["y"].size // nrow
+    ncell = nrow * ncol
+    log_k = blocks(np.log10(aquifer["k"].values), nrow, ncol)
+    bottom = blocks(aquifer["botm"].values, nrow, ncol)
+    in_clay = blocks(aquifer["clay"].values, nrow, ncol) == 1
+    k = 10.0 ** log_k.mean(axis=-1)
+    botm = bottom.mean(axis=-1)
+    idomain = np.ones((nlay, ncell), dtype=int)
+    clay = in_clay.sum(axis=-1) > 0.5 * f * f
+    for n in range(ncell):
+        c = in_clay[n]
+        if clay[n]:
+            k[2, n] = 10.0 ** log_k[2, n, c].mean()
+            botm[2, n] = botm[1, n] - (bottom[1, n, c] - bottom[2, n, c]).mean()
+        else:
+            k[2, n] = k[3, n]
+            botm[2, n] = botm[1, n]
+            idomain[2, n] = -1
+    thickness = -np.diff(botm, axis=0)
+    if (thickness[[0, 2, 3]] <= 0.0).any() or (thickness[1][clay] <= 0.0).any():
+        raise ValueError("an upscaled layer has no thickness")
+    return k, botm, idomain, clay
+
+
+def precipitation(frequency):
+    """The precipitation (m/d) of each stress period."""
+    df = pd.read_parquet(str(TEMPORAL).format(frequency))
+    return df["precipitation (m/d)"].to_numpy()
+
+
+def add_nam_entries(ws, entries):
+    """Add package lines to the model name file, if they are not there."""
+    nam = ws / "sv.nam"
+    text = nam.read_text()
+    for entry in entries:
+        if entry not in text:
+            text = text.replace("END packages", f"{entry}\nEND packages", 1)
+    nam.write_text(text)
 
 
 def uniform_rows(data, fields):
@@ -132,7 +190,7 @@ def uniform_rows(data, fields):
     return values
 
 
-def update(kind, ws, surface, advanced_ws):
+def update(kind, ws, surface, advanced_ws, frequency):
     """Change one model in place; ``advanced_ws`` is the advanced model whose
     infiltration and evapotranspiration set a base model's recharge.
     """
@@ -145,14 +203,18 @@ def update(kind, ws, surface, advanced_ws):
     members = surface.members(gwf.modelgrid)
     top, lake, bed = surface.cells(members)
 
-    k = dis_layers(gwf.npf.k.array)
+    k_model = dis_layers(gwf.npf.k.array)
     k33 = dis_layers(gwf.npf.k33.array)
-    k33[0] = float(np.median(k33[0][k[0] < 0.1 * LAKE_K]))
-    k[0] = aquifer_k(k[0], nrow, ncol)
-    idomain = dis_layers(dis.idomain.array)
+    k33[0] = float(np.median(k33[0][k_model[0] < 0.1 * LAKE_K]))
+    clay_model = dis_layers(dis.idomain.array)[2] > 0
+    k, botm, idomain, clay = upscaled_aquifer(nrow, ncol)
     icelltype = np.zeros((nlay, nrow * ncol), dtype=int)
     icelltype[0] = 1
     iconvert, ss, sy = aquifer_storage(gwf.sto, nrow, ncol)
+    # layer 3 takes the properties the model has in its clay where there is clay
+    # and those of its pass-through cells elsewhere
+    for arr in (k33, iconvert, ss, sy):
+        arr[2] = np.where(clay, arr[2][clay_model][0], arr[2][~clay_model][0])
 
     if kind == "base":
         top[lake] = LAKE_EXTENT
@@ -169,17 +231,14 @@ def update(kind, ws, surface, advanced_ws):
         ]
         uzf_records, outlet = [], None
     else:
-        # where the lake bed is at the bottom of layer 1, layer 1 has no
-        # thickness and passes water straight through to layer 2
-        to_layer2 = lake & (bed - LAKE_FLOOR <= 1.0e-6)
-        to_layer1 = lake & ~to_layer2
-        top[to_layer1] = bed[to_layer1]
-        top[to_layer2] = LAKE_FLOOR
-        idomain[0] = 1
-        idomain[0, to_layer2] = -1
+        # the lake sits on the aquifer; the top of the layer 1 cell under it is
+        # the lake bed, which is above the bottom of layer 1 everywhere
+        top[lake] = bed[lake]
         note, uzf_records, outlet = advanced_boundaries(
-            gwf, surface, members, lake, to_layer2, ncol
+            gwf, surface, members, lake, top, ncol, precipitation(frequency)
         )
+        add_nam_entries(ws, LAKE_BED_ENTRIES)
+        well_screens(gwf.maw, top, botm, ncol)
         stream = [i * ncol + j for _, i, j in gwf.sfr.packagedata.array["cellid"]]
 
     # seepage drains on the land cells, away from the lake and the stream
@@ -190,17 +249,14 @@ def update(kind, ws, surface, advanced_ws):
     rows = drain_rows(
         [(0, n // ncol, n % ncol) for n in cells],
         top[cells],
-        dis_layers(dis.botm.array)[0][cells],
+        botm[0][cells],
         (k[0] * k33[0])[cells],
         area[cells],
     )
     if gwf.get_package("drn-1") is not None:
         gwf.remove_package("drn-1")
     drain_package(gwf, rows, mover=kind == "advanced")
-    nam = ws / "sv.nam"
-    text = nam.read_text()
-    if DRN_ENTRY not in text:
-        nam.write_text(text.replace("END packages", f"{DRN_ENTRY}\nEND packages", 1))
+    add_nam_entries(ws, (DRN_ENTRY,))
     note += f"; {len(rows)} drains"
     if kind == "advanced":
         drn_records = [
@@ -214,6 +270,7 @@ def update(kind, ws, surface, advanced_ws):
 
     shape = (nlay, nrow, ncol)
     dis.top = top.reshape(nrow, ncol)
+    dis.botm = botm.reshape(shape)
     dis.idomain = idomain.reshape(shape)
     gwf.npf.k = k.reshape(shape)
     gwf.npf.k33 = k33.reshape(shape)
@@ -231,6 +288,26 @@ def update(kind, ws, surface, advanced_ws):
         ims.write()
     note += "; " + start_from_steady_state(ws)
     print(f"{ws.name}: {lake.sum()} lake cells; {note}")
+
+
+def well_screens(maw, top, botm, ncol):
+    """Put the multi-aquifer well screens on the layers they connect to.
+
+    The wells use the THIEM equation, for which MODFLOW 6 takes the screen of
+    each connection to be its cell and resets a well bottom above the bottom of
+    the deepest cell to that bottom; the input is made to say the same.
+    """
+    cd = maw.connectiondata.array.copy()
+    pdata = maw.packagedata.array.copy()
+    for r in cd:
+        k, i, j = r["cellid"]
+        n = i * ncol + j
+        r["scrn_top"] = top[n] if k == 0 else botm[k - 1, n]
+        r["scrn_bot"] = botm[k, n]
+    for r in pdata:
+        r["bottom"] = cd["scrn_bot"][cd["ifno"] == r["ifno"]].min()
+    maw.connectiondata = cd
+    maw.packagedata = pdata
 
 
 def dis_layers(arr):
@@ -285,9 +362,10 @@ def base_boundaries(gwf, lake, ncol, advanced_ws):
     return f"{len(cells)} EVT cells"
 
 
-def advanced_boundaries(gwf, surface, members, lake, to_layer2, ncol):
-    """Stream gradient, and lake, unsaturated zone, and Water Mover input for the
-    lake on the aquifer."""
+def advanced_boundaries(gwf, surface, members, lake, top, ncol, rain):
+    """Stream gradient, and lake, unsaturated zone, lake-bed, and Water Mover
+    input for the lake on the aquifer; ``rain`` is the precipitation of each
+    stress period."""
     # the slope of each stream reach: the fall of the streambed to the next reach
     # over the reach length (the last reach takes the fall above it)
     sfr = gwf.sfr.packagedata.array.copy()
@@ -302,9 +380,7 @@ def advanced_boundaries(gwf, surface, members, lake, to_layer2, ncol):
     perioddata = dict(lak_s.perioddata.get_data().items())
     gwf.remove_package("lak-1")
     nodes = np.nonzero(lake)[0]
-    connections = [
-        ((1 if to_layer2[n] else 0, n // ncol, n % ncol), bedleak) for n in nodes
-    ]
+    connections = [((0, n // ncol, n % ncol), bedleak) for n in nodes]
     lake_package(
         gwf,
         connections,
@@ -348,12 +424,47 @@ def advanced_boundaries(gwf, surface, members, lake, to_layer2, ncol):
         )
     fields = ("finf", "pet", "extdp", "extwc", "ha", "hroot", "rootact")
     values = uniform_rows(uzf.perioddata.get_data(), fields)
+    for kper, v in values.items():
+        v["finf"] = INFILTRATION_FACTOR * float(rain[kper])
     uzf.packagedata = packagedata
     uzf.nuzfcells = len(packagedata)
     uzf.perioddata = {
         kper: [(n, *(v[f] for f in fields)) for n in range(len(land))]
         for kper, v in values.items()
     }
+
+    # recharge at the rate of the land infiltration and evapotranspiration at the
+    # land rate on the cells under the lake; they stop where the lake covers a
+    # cell and start again where it uncovers one
+    cells = [(0, n // ncol, n % ncol) for n in nodes]
+    for pname in ("rch-lake", "evt-lake"):
+        if gwf.get_package(pname) is not None:
+            gwf.remove_package(pname)
+    flopy.mf6.ModflowGwfrch(
+        gwf,
+        pname="rch-lake",
+        filename="sv.rch",
+        boundnames=True,
+        maxbound=len(cells),
+        stress_period_data={
+            kper: [(c, v["finf"], "lake-bed") for c in cells]
+            for kper, v in values.items()
+        },
+    )
+    # no boundnames, which FloPy 3.11 cannot read back in an EVT file
+    flopy.mf6.ModflowGwfevt(
+        gwf,
+        pname="evt-lake",
+        filename="sv.evt",
+        maxbound=len(cells),
+        stress_period_data={
+            kper: [
+                (c, top[n], v["pet"], v["extdp"])
+                for c, n in zip(cells, nodes, strict=True)
+            ]
+            for kper, v in values.items()
+        },
+    )
 
     # send each cell's runoff to where it drains over the land surface
     reaches = {}
@@ -370,7 +481,7 @@ def advanced_boundaries(gwf, surface, members, lake, to_layer2, ncol):
     to_lake = sum(r[1] == LAKE for r in records)
     to_coast = sum(outlet[n][0] == COAST for n in land)
     note = (
-        f"{to_layer2.sum()} connected to layer 2; {len(land)} UZF cells; runoff "
+        f"{len(cells)} lake-bed RCH and EVT cells; {len(land)} UZF cells; runoff "
         f"from {to_lake} to the lake, {len(records) - to_lake} to the stream, "
         f"{to_coast} to the coast"
     )
@@ -426,7 +537,7 @@ def write_land_surface(ws, dest=LAND_SURFACE):
     notes = {
         "lake": "1 where the lake covers the cell when it is at its largest",
         "lake_bed": "m, the top of the cell under the lake",
-        "lake_layer": "the layer the lake leaks to (2 where layer 1 passes water through)",
+        "lake_layer": "the layer the lake leaks to",
         "aquifer_k": "m/d, layer 1 horizontal hydraulic conductivity of the aquifer",
         "aquifer_k33": "layer 1 ratio of vertical to horizontal hydraulic conductivity",
         "aquifer_ss": "1/m, layer 1 specific storage of the aquifer",
@@ -475,7 +586,7 @@ def main(argv=None):
                     shutil.rmtree(dest)
                 shutil.copytree(ws, dest)
                 ws = dest
-            update(kind, ws, surface, advanced_ws)
+            update(kind, ws, surface, advanced_ws, frequency)
     if "advanced" in args.kind and "annual" in args.frequency and args.dest is None:
         write_land_surface(model_ws("advanced", "annual"))
     return 0
