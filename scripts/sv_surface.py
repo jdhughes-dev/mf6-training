@@ -72,13 +72,9 @@ HDRY = 1.0e20
 DRAIN_DEPTH = 0.1524
 # the base models' recharge on the land is the advanced models' infiltration
 # minus their potential evapotranspiration, times this factor; the factor puts
-# the structured base model's steady-state heads at the observation wells about
-# 0.2 m below the true heads on average
+# the structured base model's steady-state heads at the observation wells within
+# about 0.01 m of the true heads on average
 BASE_RECHARGE_SCALE = 2.08
-# the share of the precipitation that infiltrates the land and the dry lake bed
-# in the advanced models; it keeps the steady-state stream outflow near
-# 56,800 m3/d, what it was before the lake bed took recharge
-INFILTRATION_FACTOR = 0.92
 
 
 def drainage(top, neighbors, outlets):

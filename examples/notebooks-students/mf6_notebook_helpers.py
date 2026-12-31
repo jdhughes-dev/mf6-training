@@ -289,6 +289,11 @@ def load_truth():
 SEAWATER_CONCENTRATION = 35.0  # kg/m3, the concentration BUY gets its density from
 FRESHWATER_DENSITY = 1000.0  # kg/m3
 DENSITY_SLOPE = 0.7  # kg/m3 per unit concentration, so seawater is 1024.5
+# m (2,500 ft), the distance from the center of a coastal cell to the
+# freshwater-saltwater interface, which lies offshore, so fresh groundwater
+# travels five cells before it meets the sea; the coast's conductance is a tenth
+# of the cell's own across its outer face
+COAST_FLOW_LENGTH = 762.0
 
 
 def coastal_ghb_data(
@@ -298,14 +303,15 @@ def coastal_ghb_data(
     sea_level=0.0,
     concentration=SEAWATER_CONCENTRATION,
     cond_mult=1.0,
-    flow_length=None,
+    flow_length=COAST_FLOW_LENGTH,
     equivalent_freshwater=False,
 ):
     """(stress-period data, auxiliary names) for a sea-level GHB along one row.
 
     Every active cell in ``row`` gets a boundary, except the columns in
     ``skip_cols`` - the stream outlet keeps the only surface outflow there.
-    Conductance is the cell conductance across the outer face, scaled by
+    Conductance is the hydraulic conductivity times the area of the outer face,
+    divided by ``flow_length`` (half a cell when None), and scaled by
     ``cond_mult``.
 
     ``equivalent_freshwater`` raises the boundary head with depth to carry the

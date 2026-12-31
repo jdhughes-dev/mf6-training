@@ -40,20 +40,18 @@ well starts halfway through the transient periods.
 | Model | Grid | Stresses |
 |---|---|---|
 | `synthetic-valley-base-{annual,monthly}` | structured, 40 rows by 25 columns of 152.4 m cells | Recharge (RCH); a lake of high hydraulic conductivity layer 1 cells whose top is the water surface at the lake's largest extent, with Evapotranspiration (EVT); a stream of River (RIV) cells; seepage drains; the pumping wells, one Well (WEL) cell per layer |
-| `synthetic-valley-advanced-{annual,monthly}` | structured, as above | Unsaturated Zone Flow (UZF) on the land; Streamflow Routing (SFR); Lake (LAK) on top of the aquifer, with a stage-volume-area table; Recharge (RCH) and Evapotranspiration (EVT) on the lake bed; seepage drains; Water Mover (MVR), which routes UZF runoff and the drains' water to where the land surface drains: the lake, or the stream reach it reaches; the pumping wells as Multi-Aquifer Wells (MAW) |
+| `synthetic-valley-advanced-{annual,monthly}` | structured, as above | Unsaturated Zone Flow (UZF) on the land; Streamflow Routing (SFR); Lake (LAK) on top of the aquifer, with a stage-volume-area table; seepage drains; Water Mover (MVR), which routes UZF runoff and the drains' water to where the land surface drains: the lake, or the stream reach it reaches; the pumping wells as Multi-Aquifer Wells (MAW) |
 | `synthetic-valley-coastal-{base,advanced}-annual` | structured, as above | the annual model of the same kind, with a General-Head Boundary (GHB) at sea level along the southern edge; runoff that reaches the coast leaves the model |
 | `synthetic-valley-vg-{base,advanced}-annual` | Voronoi, 6,578 cells per layer | the annual model of the same kind |
 | `synthetic-valley-truth-advanced-annual` | structured, 120 rows by 75 columns of 50.8 m cells | the annual advanced model; it defines the truth |
 
-The advanced models' infiltration is 0.92 times the precipitation, which keeps
-the steady-state stream outflow near 56,800 cubic meters per day. The base
-models' land recharge is the advanced models' infiltration less their potential
+The advanced models' infiltration is the precipitation. The base models' land
+recharge is the advanced models' infiltration less their potential
 evapotranspiration, times 2.08. In the advanced models the lake is connected
 vertically to the layer 1 cell under it, whose top is the lake bed; layer 1 has
 a flat bottom 0.5 m below the deepest part of the lake bed (-1.524 m), so every
-lake cell has an active layer 1 cell under it. The lake bed has no UZF cells;
-it takes recharge at the infiltration rate and loses water to
-evapotranspiration at the land rate, and both stop where the lake covers it.
+lake cell has an active layer 1 cell under it. The lake bed has no UZF cells,
+and it takes no recharge or evapotranspiration where the lake leaves it dry.
 The stage-volume-area table runs from the deepest part of the lake bed to
 14.94 m, just below the 14.96 m at which the flooded basin would cross the
 ridge, so the lake has no outlet.
@@ -66,8 +64,9 @@ The coastal GHB holds a head of 0 m and carries the elevation of the boundary
 and a seawater concentration of 35 kilograms per cubic meter as auxiliary
 variables, for density-dependent flow. The conductance of each boundary cell is
 its horizontal hydraulic conductivity times the area of its face on the sea,
-over half the cell length, and layer 3 has boundary cells only where the clay
-is.
+over 762 m, the distance from the cell center to the freshwater-saltwater
+interface, which lies offshore (five cells), and layer 3 has boundary cells only
+where the clay is.
 
 The aquifer properties come from `synthetic_valley_aquifer.nc`, on the
 50.8 m grid of the truth model. The upper aquifer (layers 1 and 2) and the

@@ -13,7 +13,7 @@ BEGIN dimensions
 END dimensions
 
 BEGIN packagedata
-  1        2.322649217439  1380  lake_harbaugh
+  1        1.776489369819  1380  lake_harbaugh
 END packagedata
 
 BEGIN connectiondata

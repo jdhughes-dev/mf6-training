@@ -15,11 +15,10 @@ evapotranspiration, scaled (see BASE_RECHARGE_SCALE).
 
 In the advanced model the lake sits on top of the aquifer and leaks through its
 bed to the layer 1 cell beneath it. A table gives the lake volume and area at
-each lake level. There are no unsaturated zone (UZF) cells under the lake;
-recharge and evapotranspiration at the land rates are applied to the lake bed
-instead, and stop where the lake covers it. The infiltration is
-INFILTRATION_FACTOR times the precipitation, and the runoff of each UZF cell is
-sent to where it drains over the land surface: the lake or a stream reach.
+each lake level. There are no unsaturated zone (UZF) cells under the lake, the
+infiltration of the UZF cells is the precipitation, and the runoff of each UZF
+cell is sent to where it drains over the land surface: the lake or a stream
+reach.
 
 In both models, groundwater that reaches the land surface away from the lake
 and the stream is removed by seepage drains; in the advanced model that water
@@ -45,7 +44,6 @@ from sv_surface import (
     BASE_RECHARGE_SCALE,
     COAST,
     DATA_ROOT,
-    INFILTRATION_FACTOR,
     LAKE,
     LAKE_EXTENT,
     LAKE_K,
@@ -89,10 +87,9 @@ LAND_SURFACE = DATA_ROOT / "data/synthetic_valley_land_surface.nc"
 TO_LAKE, TO_COAST = -1, -2
 # the precipitation of each stress period, by temporal discretization
 TEMPORAL = DATA_ROOT / "data/temporal_data_{}.parquet"
-# the lines that add the drains, and the advanced models' lake-bed recharge and
-# evapotranspiration, to the model name file, which is otherwise left as it is
+# the line that adds the drains to the model name file, which is otherwise left
+# as it is
 DRN_ENTRY = "  drn6  sv.drn  drn-1"
-LAKE_BED_ENTRIES = ("  rch6  sv.rch  rch-lake", "  evt6  sv.evt  evt-lake")
 
 
 def aquifer_storage(sto, nrow, ncol):
@@ -235,9 +232,8 @@ def update(kind, ws, surface, advanced_ws, frequency):
         # the lake bed, which is above the bottom of layer 1 everywhere
         top[lake] = bed[lake]
         note, uzf_records, outlet = advanced_boundaries(
-            gwf, surface, members, lake, top, ncol, precipitation(frequency)
+            gwf, surface, members, lake, ncol, precipitation(frequency)
         )
-        add_nam_entries(ws, LAKE_BED_ENTRIES)
         well_screens(gwf.maw, top, botm, ncol)
         stream = [i * ncol + j for _, i, j in gwf.sfr.packagedata.array["cellid"]]
 
@@ -362,10 +358,10 @@ def base_boundaries(gwf, lake, ncol, advanced_ws):
     return f"{len(cells)} EVT cells"
 
 
-def advanced_boundaries(gwf, surface, members, lake, top, ncol, rain):
-    """Stream gradient, and lake, unsaturated zone, lake-bed, and Water Mover
-    input for the lake on the aquifer; ``rain`` is the precipitation of each
-    stress period."""
+def advanced_boundaries(gwf, surface, members, lake, ncol, rain):
+    """Stream gradient, and lake, unsaturated zone, and Water Mover input for the
+    lake on the aquifer; ``rain`` is the precipitation of each stress period,
+    which is the infiltration."""
     # the slope of each stream reach: the fall of the streambed to the next reach
     # over the reach length (the last reach takes the fall above it)
     sfr = gwf.sfr.packagedata.array.copy()
@@ -425,46 +421,13 @@ def advanced_boundaries(gwf, surface, members, lake, top, ncol, rain):
     fields = ("finf", "pet", "extdp", "extwc", "ha", "hroot", "rootact")
     values = uniform_rows(uzf.perioddata.get_data(), fields)
     for kper, v in values.items():
-        v["finf"] = INFILTRATION_FACTOR * float(rain[kper])
+        v["finf"] = float(rain[kper])
     uzf.packagedata = packagedata
     uzf.nuzfcells = len(packagedata)
     uzf.perioddata = {
         kper: [(n, *(v[f] for f in fields)) for n in range(len(land))]
         for kper, v in values.items()
     }
-
-    # recharge at the rate of the land infiltration and evapotranspiration at the
-    # land rate on the cells under the lake; they stop where the lake covers a
-    # cell and start again where it uncovers one
-    cells = [(0, n // ncol, n % ncol) for n in nodes]
-    for pname in ("rch-lake", "evt-lake"):
-        if gwf.get_package(pname) is not None:
-            gwf.remove_package(pname)
-    flopy.mf6.ModflowGwfrch(
-        gwf,
-        pname="rch-lake",
-        filename="sv.rch",
-        boundnames=True,
-        maxbound=len(cells),
-        stress_period_data={
-            kper: [(c, v["finf"], "lake-bed") for c in cells]
-            for kper, v in values.items()
-        },
-    )
-    # no boundnames, which FloPy 3.11 cannot read back in an EVT file
-    flopy.mf6.ModflowGwfevt(
-        gwf,
-        pname="evt-lake",
-        filename="sv.evt",
-        maxbound=len(cells),
-        stress_period_data={
-            kper: [
-                (c, top[n], v["pet"], v["extdp"])
-                for c, n in zip(cells, nodes, strict=True)
-            ]
-            for kper, v in values.items()
-        },
-    )
 
     # send each cell's runoff to where it drains over the land surface
     reaches = {}
@@ -481,7 +444,7 @@ def advanced_boundaries(gwf, surface, members, lake, top, ncol, rain):
     to_lake = sum(r[1] == LAKE for r in records)
     to_coast = sum(outlet[n][0] == COAST for n in land)
     note = (
-        f"{len(cells)} lake-bed RCH and EVT cells; {len(land)} UZF cells; runoff "
+        f"{len(land)} UZF cells; runoff "
         f"from {to_lake} to the lake, {len(records) - to_lake} to the stream, "
         f"{to_coast} to the coast"
     )

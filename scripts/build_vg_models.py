@@ -644,32 +644,6 @@ def build_advanced_boundaries(
     )
     stepwise_ts(uzf, "sv.uzf.ts", sim_s, series)
 
-    # recharge at the rate of the land infiltration and evapotranspiration at the
-    # land rate on the cells under the lake; they stop where the lake covers a
-    # cell and start again where it uncovers one
-    lake_cells = [(vmap.cellid(0, icpl), int(icpl)) for icpl in np.nonzero(lake)[0]]
-    rch = flopy.mf6.ModflowGwfrch(
-        gwf,
-        pname="rch-lake",
-        filename="sv.rch",
-        boundnames=True,
-        maxbound=len(lake_cells),
-        stress_period_data={0: [(c, "rch_rate", "lake-bed") for c, _ in lake_cells]},
-    )
-    stepwise_ts(rch, "sv.rch.ts", sim_s, {"rch_rate": values["finf"]})
-    # no boundnames, which FloPy 3.11 cannot read back in an EVT file
-    evt = flopy.mf6.ModflowGwfevt(
-        gwf,
-        pname="evt-lake",
-        filename="sv.evt",
-        maxbound=len(lake_cells),
-        stress_period_data={
-            0: [
-                (c, top[icpl], "evt_rate", values["extdp"][0]) for c, icpl in lake_cells
-            ]
-        },
-    )
-    stepwise_ts(evt, "sv.evt.ts", sim_s, {"evt_rate": values["pet"]})
     # the runoff of each UZF cell goes where it drains over the land surface: the
     # lake, a stream reach, or out of the model at the coast
     reach_cells = {icpl: n for n, (_, _, icpl, _) in enumerate(reaches)}
