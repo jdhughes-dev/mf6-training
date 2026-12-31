@@ -95,6 +95,7 @@ shore at its largest extent lies on cell faces.
 | `synthetic_valley_source.nc` | the original truth dataset on the structured grid, in meters, which the clay, its vertical hydraulic conductivity, and the layer bottoms are interpolated from |
 | `synthetic_valley_topography.nc` | the land surface and lake bed on 400 rows by 250 columns of 15.24 m cells, in meters |
 | `synthetic_valley_land_surface.nc` | the lake and runoff input of the annual advanced model on the structured grid, which the `mf6-adv-*` notebooks build the advanced model from: the lake cells, the lake bed, the layer the lake leaks to, layer 1 hydraulic conductivity under the lake, where each cell's runoff goes, and the lake volume and area at each lake level |
+| `synthetic_valley_features.geojson` | the features the grids are built around, one per row, named in the `name` column: the model boundary, the stream, the three pumping wells (`reilly`, `prediction`, and `vc`), and the lake shore at its largest extent, which the `mf6-mesh-generation-mgu-*` notebooks read |
 | `obs_well_info.csv` | the 17 observation wells: row and column of the structured grid (counted from 1), location, well depth, and the layer of the lower-aquifer observation |
 | `temporal_data_{annual,monthly}.parquet` | precipitation, lake evaporation, and land evapotranspiration in meters per day, and the pumping rates of the two wells in cubic meters per day, for each stress period |
 
@@ -115,7 +116,8 @@ Run these inside the pixi environment, in this order:
 4. `pixi run build-coastal` (`scripts/build_coastal_datasets.py`) makes the
    coastal models from the annual ones.
 5. `python scripts/build_vg_grid.py --dest <dir>` builds the Voronoi grid. It is
-   needed only to change the grid.
+   needed only to change the grid. `python scripts/write_features.py` writes
+   `synthetic_valley_features.geojson` from the same features.
 6. `pixi run build-vg` (`scripts/build_vg_models.py`) rebuilds both
    Voronoi-grid models from the structured models, the aquifer dataset, and the
    raster, on the grid in the Voronoi-grid advanced model or the one given by
