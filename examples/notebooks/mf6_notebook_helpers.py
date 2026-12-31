@@ -256,14 +256,16 @@ def load_land_surface():
 def load_truth():
     """The true heads and observed series of the valley.
 
-    An xarray Dataset from the Voronoi-grid advanced model
-    (examples/data/synthetic-valley/data/synthetic_valley_vg_truth.nc): heads in
-    every cell at the end of each stress period, the cell centers and layer
-    bottoms, and the observed series (``obs_<name>``) on the same times.
+    An xarray Dataset from the truth model, the advanced model on a regular grid
+    of 50.8 m cells (examples/data/synthetic-valley/data/synthetic_valley_truth.nc):
+    heads in every cell at the end of each stress period, the layer elevations
+    and hydraulic conductivity, the observed series (``obs_<name>``) on the same
+    times, and the hydraulic conductivity, layer bottoms, and heads on the
+    structured grid (``*_structured``).
     """
     import xarray as xa
 
-    path = pl.Path("../data/synthetic-valley/data/synthetic_valley_vg_truth.nc")
+    path = pl.Path("../data/synthetic-valley/data/synthetic_valley_truth.nc")
     return xa.open_dataset(path)
 
 
@@ -287,6 +289,11 @@ def load_truth():
 SEAWATER_CONCENTRATION = 35.0  # kg/m3, the concentration BUY gets its density from
 FRESHWATER_DENSITY = 1000.0  # kg/m3
 DENSITY_SLOPE = 0.7  # kg/m3 per unit concentration, so seawater is 1024.5
+# m (2,500 ft), the distance from the center of a coastal cell to the
+# freshwater-saltwater interface, which lies offshore, so fresh groundwater
+# travels five cells before it meets the sea; the coast's conductance is a tenth
+# of the cell's own across its outer face
+COAST_FLOW_LENGTH = 762.0
 
 
 def coastal_ghb_data(
@@ -296,14 +303,15 @@ def coastal_ghb_data(
     sea_level=0.0,
     concentration=SEAWATER_CONCENTRATION,
     cond_mult=1.0,
-    flow_length=None,
+    flow_length=COAST_FLOW_LENGTH,
     equivalent_freshwater=False,
 ):
     """(stress-period data, auxiliary names) for a sea-level GHB along one row.
 
     Every active cell in ``row`` gets a boundary, except the columns in
     ``skip_cols`` - the stream outlet keeps the only surface outflow there.
-    Conductance is the cell conductance across the outer face, scaled by
+    Conductance is the hydraulic conductivity times the area of the outer face,
+    divided by ``flow_length`` (half a cell when None), and scaled by
     ``cond_mult``.
 
     ``equivalent_freshwater`` raises the boundary head with depth to carry the

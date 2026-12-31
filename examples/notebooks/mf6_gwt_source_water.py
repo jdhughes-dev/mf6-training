@@ -32,7 +32,9 @@ SPINUP = 1.0  # d, the steady period with the wells off
 
 POROSITY = 0.25  # the specific yield of layers 2, 4, and 5
 ALH = 75.0  # m, dispersivity along the flow direction
-ATH1 = 7.5  # m, dispersivity across it
+# m, dispersivity across it, in every direction across the flow; a smaller one
+# gives negative concentrations in the narrow cells along the stream
+ATH1 = 15.0
 
 # the two pumping wells, by the boundnames of the multi-aquifer well package
 WELL_NAMES = ("reilly", "vc")
@@ -134,8 +136,8 @@ def build_transport(ws, exe_name, flow_ws, end_member="lake", name=GWT_NAME):
     )
     flopy.mf6.ModflowGwtic(gwt, strt=initial_concentration)
     flopy.mf6.ModflowGwtmst(gwt, porosity=POROSITY)
-    flopy.mf6.ModflowGwtadv(gwt, scheme="tvd")
-    flopy.mf6.ModflowGwtdsp(gwt, alh=ALH, ath1=ATH1, diffc=0.0, xt3d_off=True)
+    flopy.mf6.ModflowGwtadv(gwt, scheme="utvd")
+    flopy.mf6.ModflowGwtdsp(gwt, alh=ALH, ath1=ATH1, diffc=0.0)
     flow_dir = pl.Path("..") / flow_ws.name
     flopy.mf6.ModflowGwtfmi(
         gwt,

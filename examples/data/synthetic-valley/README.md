@@ -42,15 +42,19 @@ well starts halfway through the transient periods.
 | `synthetic-valley-base-{annual,monthly}` | structured, 40 rows by 25 columns of 152.4 m cells | Recharge (RCH); a lake of high hydraulic conductivity layer 1 cells whose top is the water surface at the lake's largest extent, with Evapotranspiration (EVT); a stream of River (RIV) cells; seepage drains; the pumping wells, one Well (WEL) cell per layer |
 | `synthetic-valley-advanced-{annual,monthly}` | structured, as above | Unsaturated Zone Flow (UZF) on the land; Streamflow Routing (SFR); Lake (LAK) on top of the aquifer, with a stage-volume-area table; seepage drains; Water Mover (MVR), which routes UZF runoff and the drains' water to where the land surface drains: the lake, or the stream reach it reaches; the pumping wells as Multi-Aquifer Wells (MAW) |
 | `synthetic-valley-coastal-{base,advanced}-annual` | structured, as above | the annual model of the same kind, with a General-Head Boundary (GHB) at sea level along the southern edge; runoff that reaches the coast leaves the model |
-| `synthetic-valley-vg-{base,advanced}-annual` | Voronoi, 6,150 cells per layer | the annual model of the same kind; the advanced model defines the truth |
+| `synthetic-valley-vg-{base,advanced}-annual` | Voronoi, 6,578 cells per layer | the annual model of the same kind |
+| `synthetic-valley-truth-advanced-annual` | structured, 120 rows by 75 columns of 50.8 m cells | the annual advanced model; it defines the truth |
 
-The base models' land recharge is the advanced models' infiltration less their
-potential evapotranspiration, times 2.08. In the advanced models the lake is
-connected vertically to the layer 1 cell under it, whose top is the lake bed.
-Where the bed is the bottom of layer 1, the layer 1 cell is a vertical
-pass-through cell and the lake is connected to layer 2. The stage-volume-area
-table runs from the bottom of layer 1 to 14.94 m, just below the 14.96 m at
-which the flooded basin would cross the ridge, so the lake has no outlet.
+The advanced models' infiltration is the precipitation. The base models' land
+recharge is the advanced models' infiltration less their potential
+evapotranspiration, times 2.08. In the advanced models the lake is connected
+vertically to the layer 1 cell under it, whose top is the lake bed; layer 1 has
+a flat bottom 0.5 m below the deepest part of the lake bed (-1.524 m), so every
+lake cell has an active layer 1 cell under it. The lake bed has no UZF cells,
+and it takes no recharge or evapotranspiration where the lake leaves it dry.
+The stage-volume-area table runs from the deepest part of the lake bed to
+14.94 m, just below the 14.96 m at which the flooded basin would cross the
+ridge, so the lake has no outlet.
 
 In the advanced models the streambed falls 0.0002 m per meter of stream, the
 drop of the streambed from one reach to the next over the reach length; with
@@ -60,19 +64,25 @@ The coastal GHB holds a head of 0 m and carries the elevation of the boundary
 and a seawater concentration of 35 kilograms per cubic meter as auxiliary
 variables, for density-dependent flow. The conductance of each boundary cell is
 its horizontal hydraulic conductivity times the area of its face on the sea,
-over half the cell length, and layer 3 has boundary cells only where the clay
-is.
+over 762 m, the distance from the cell center to the freshwater-saltwater
+interface, which lies offshore (five cells), and layer 3 has boundary cells only
+where the clay is.
 
-The structured models share their aquifer properties, which represent the
-valley with one horizontal hydraulic conductivity field for both aquifers. The
-Voronoi-grid models take their aquifer properties from the truth dataset
-instead: a separate hydraulic conductivity field for each layer, interpolated
-to the cell centers, and the clay's own vertical hydraulic conductivity. Their
-other inputs come from the structured model of the same kind, at the
-structured cell that holds each Voronoi cell center, except the top, the lake,
-and the runoff routing, which come from the land surface raster. The Voronoi
-grid is refined along the stream, around the pumping wells, and over the lake
-at its largest extent.
+The aquifer properties come from `synthetic_valley_aquifer.nc`, on the
+50.8 m grid of the truth model. The upper aquifer (layers 1 and 2) and the
+lower aquifer (layers 4 and 5) each have a spatially correlated horizontal
+hydraulic conductivity field, with geometric means of 63.6 and 445 meters per
+day; the lower aquifer's is high at the pumping and prediction wells. The clay
+has its own vertical hydraulic conductivity. The structured models take these
+properties upscaled to their 152.4 m cells, each a block of 3 by 3 truth cells:
+the geometric mean hydraulic conductivity and the mean layer bottoms, with clay
+where most of the block has it. The Voronoi-grid models take the properties of
+the truth cell that holds each cell center. Their other inputs, and those of
+the truth model, come from the structured model of the same kind, at the
+structured cell that holds each cell center, except the top, the lake, and the
+runoff routing, which come from the land surface raster. The Voronoi grid is
+refined along the stream, around the pumping wells, and over the lake, whose
+shore at its largest extent lies on cell faces.
 
 ## Data
 
@@ -80,10 +90,11 @@ at its largest extent.
 
 | File | Contents |
 |---|---|
-| `synthetic_valley_truth.nc` | the truth dataset on the structured grid, in meters: hydraulic conductivity of each layer, the clay and its vertical hydraulic conductivity, layer elevations, and the heads of the original model |
+| `synthetic_valley_truth.nc` | the truth, from a run of the truth model: the heads in every cell at the end of each stress period, the layer elevations, hydraulic conductivity, and clay, and the observed series: heads at the observation wells, stream flow, the lake level, and the exchange of the lake and stream with the aquifer; and the hydraulic conductivity, layer bottoms, and mean heads on the structured grid |
+| `synthetic_valley_aquifer.nc` | the hydraulic conductivity, layer bottoms, idomain, and clay on the 50.8 m grid of the truth model |
+| `synthetic_valley_source.nc` | the original truth dataset on the structured grid, in meters, which the clay, its vertical hydraulic conductivity, and the layer bottoms are interpolated from |
 | `synthetic_valley_topography.nc` | the land surface and lake bed on 400 rows by 250 columns of 15.24 m cells, in meters |
 | `synthetic_valley_land_surface.nc` | the lake and runoff input of the annual advanced model on the structured grid, which the `mf6-adv-*` notebooks build the advanced model from: the lake cells, the lake bed, the layer the lake leaks to, layer 1 hydraulic conductivity under the lake, where each cell's runoff goes, and the lake volume and area at each lake level |
-| `synthetic_valley_vg_truth.nc` | the heads in every cell at the end of each stress period of the Voronoi-grid advanced model, its geometry and hydraulic conductivity, and its observed series: heads at the observation wells, stream flow, the lake level, and the exchange of the lake and stream with the aquifer |
 | `obs_well_info.csv` | the 17 observation wells: row and column of the structured grid (counted from 1), location, well depth, and the layer of the lower-aquifer observation |
 | `temporal_data_{annual,monthly}.parquet` | precipitation, lake evaporation, and land evapotranspiration in meters per day, and the pumping rates of the two wells in cubic meters per day, for each stress period |
 
@@ -95,23 +106,28 @@ Run these inside the pixi environment, in this order:
    `synthetic_valley_topography.nc` from the synthetic-valley mesh
    (`TriMesh_with_densified_contours.exp`, in feet), interpolated linearly
    within its triangles. It is needed only to change the raster.
-2. `pixi run build-valley` (`scripts/update_structured_models.py`) puts the top,
-   the lake, the seepage drains, and the runoff routing on the base and advanced
-   models, in place, and writes `synthetic_valley_land_surface.nc`.
-3. `pixi run build-coastal` (`scripts/build_coastal_datasets.py`) makes the
+2. `python scripts/build_k_fields.py` writes `synthetic_valley_aquifer.nc`. It
+   is needed only to change the aquifer properties.
+3. `pixi run build-valley` (`scripts/update_structured_models.py`) puts the
+   aquifer properties, the top, the lake, the seepage drains, and the runoff
+   routing on the base and advanced models, in place, and writes
+   `synthetic_valley_land_surface.nc`.
+4. `pixi run build-coastal` (`scripts/build_coastal_datasets.py`) makes the
    coastal models from the annual ones.
-4. `python scripts/build_vg_grid.py --dest <dir>` builds the Voronoi grid. It is
+5. `python scripts/build_vg_grid.py --dest <dir>` builds the Voronoi grid. It is
    needed only to change the grid.
-5. `pixi run build-vg` (`scripts/build_vg_models.py`) rebuilds both
-   Voronoi-grid models from the structured models, the truth dataset, and the
-   raster.
-6. `python scripts/write_vg_truth.py --model <run>` writes
-   `synthetic_valley_vg_truth.nc` from a run of the Voronoi-grid advanced model.
+6. `pixi run build-vg` (`scripts/build_vg_models.py`) rebuilds both
+   Voronoi-grid models from the structured models, the aquifer dataset, and the
+   raster, on the grid in the Voronoi-grid advanced model or the one given by
+   `--grid <dir>`.
+7. `python scripts/build_truth_model.py` builds the truth model the same way.
+8. `python scripts/write_truth.py --model <run>` writes
+   `synthetic_valley_truth.nc` from a run of the truth model.
 
 Runoff is routed over the raster, cell to cell, to the steepest downslope
 neighbor after the pits are filled, and each UZF cell's runoff goes to where
 most of its raster cells drain: the lake or a stream reach. All of a seepage
 drain's discharge goes to the same place as the runoff of its cell. Water whose
 path reaches the coast is not moved, since a General-Head Boundary cannot
-receive water from MVR. Steps 2, 3, and 5 run each model to find its
+receive water from MVR. Steps 3, 4, 6, and 7 run each model to find its
 steady-state heads.

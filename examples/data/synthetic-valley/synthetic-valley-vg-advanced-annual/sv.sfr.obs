@@ -3,6 +3,6 @@ END options
 
 BEGIN continuous  FILEOUT  sv.sfr.obs.csv
   riv-swgw  sfr  riv
-  riv-flow  downstream-flow  105
+  riv-flow  downstream-flow  103
 END continuous  FILEOUT  sv.sfr.obs.csv
 

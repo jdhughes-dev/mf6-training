@@ -4,8 +4,9 @@
 Each model is the structured model of the same kind moved onto the Voronoi
 cells, for the valley or, with --variant coastal, the coastal valley. Most
 inputs and boundaries come from the structured cell that contains each Voronoi
-cell center. The hydraulic conductivity and the clay come from the truth
-dataset in examples/data/synthetic-valley/data, and the land surface, the lake,
+cell center. The hydraulic conductivity, the layer bottoms, and the clay come
+from the aquifer dataset in examples/data/synthetic-valley/data
+(scripts/build_k_fields.py), and the land surface, the lake,
 and where runoff goes come from the land surface raster there, in the same way
 as in scripts/update_structured_models.py, which is run first. Layer 3 is
 active only where the clay is. Both models start from their own steady-state
@@ -21,18 +22,20 @@ import shutil
 import flopy
 import numpy as np
 import pandas as pd
+import shapely
 import xarray as xr
 from flopy.utils.gridintersect import GridIntersect
-from scipy.interpolate import RegularGridInterpolator
-from scipy.ndimage import distance_transform_edt
 from shapely.geometry import LineString
 from sv_surface import (
+    AQUIFER,
     LAKE,
     LAKE_EXTENT,
-    LAKE_FLOOR,
     LAKE_K,
     LAKE_K33,
     LAKE_SY,
+    LENGTH,
+    TRUTH_CELL,
+    WIDTH,
     Surface,
     drain_package,
     drain_rows,
@@ -43,7 +46,6 @@ from sv_surface import (
 from update_structured_models import aquifer_storage
 
 DATA_ROOT = pl.Path(__file__).resolve().parents[1] / "examples/data/synthetic-valley"
-TRUTH = DATA_ROOT / "data/synthetic_valley_truth.nc"
 WELL_INFO = DATA_ROOT / "data/obs_well_info.csv"
 KINDS = ("base", "advanced")
 VARIANTS = ("none", "coastal")
@@ -57,11 +59,14 @@ class VoronoiMap:
     """A Voronoi grid, and the structured cell that contains each Voronoi cell center.
 
     ``grid`` and ``structured`` are the FloPy model grids of the two models.
+    ``shape`` is the (rows, columns) of a grid of square cells numbered row by
+    row, which is written as a structured (DIS) model.
     """
 
-    def __init__(self, grid, structured):
+    def __init__(self, grid, structured, shape=None):
         self.grid = grid
         self.ncpl = grid.ncpl
+        self.shape = shape
         self.xc, self.yc = grid.xcellcenters, grid.ycellcenters
         self.structured = structured
         self.nrow, self.ncol = structured.nrow, structured.ncol
@@ -98,6 +103,19 @@ class VoronoiMap:
         """Values of a structured (layer, row, column) array at the Voronoi cells."""
         return np.array([arr[k][self.ri, self.ci] for k in range(arr.shape[0])])
 
+    def cellid(self, k, icpl):
+        """The MODFLOW cell id of a cell in layer ``k``."""
+        if self.shape is None:
+            return (k, int(icpl))
+        return (k, int(icpl) // self.shape[1], int(icpl) % self.shape[1])
+
+    def array(self, arr):
+        """A cell array in the shape of the model grid."""
+        if self.shape is None or np.isscalar(arr):
+            return arr
+        arr = np.asarray(arr)
+        return arr.reshape(arr.shape[:-1] + tuple(self.shape))
+
     def coast(self):
         """The length of coastline, along the southern edge, in each cell on it."""
         xmin, xmax, _, _ = self.grid.extent
@@ -111,27 +129,18 @@ class VoronoiMap:
         }
 
 
-def truth_k(vmap, truth, nlay):
-    """Hydraulic conductivity of the truth at the Voronoi cell centers.
+def aquifer_properties(vmap):
+    """Hydraulic conductivity, layer bottoms, idomain, and clay at the cells.
 
-    The logarithm of K is interpolated between the structured cell centers.
+    Each cell takes the values of the cell of the aquifer dataset (the truth
+    grid) that contains its center.
     """
-    tx = truth["x"].values
-    ty = truth["y"].values[::-1]
-    pts = np.column_stack(
-        [np.clip(vmap.yc, ty[0], ty[-1]), np.clip(vmap.xc, tx[0], tx[-1])]
-    )
-    k11 = np.empty((nlay, vmap.ncpl))
-    for k in range(nlay):
-        kt = truth[f"k1_layer{k + 1}"].values[::-1]
-        # the truth has no K under its lake, so those cells take the nearest value
-        missing = np.isnan(kt)
-        if missing.any():
-            _, (ii, jj) = distance_transform_edt(missing, return_indices=True)
-            kt = kt[ii, jj]
-        interp = RegularGridInterpolator((ty, tx), np.log10(kt))
-        k11[k] = 10.0 ** interp(pts)
-    return k11
+    aquifer = xr.open_dataset(AQUIFER)
+    nrow, ncol = aquifer["y"].size, aquifer["x"].size
+    i = np.clip(((LENGTH - vmap.yc) // TRUTH_CELL).astype(int), 0, nrow - 1)
+    j = np.clip((vmap.xc // TRUTH_CELL).astype(int), 0, ncol - 1)
+    k11, botm, idomain = (aquifer[v].values[:, i, j] for v in ("k", "botm", "idomain"))
+    return k11, botm, idomain.astype(int), aquifer["clay"].values[i, j] == 1
 
 
 def stream_reaches(vmap, gwf, first_cell, ncells):
@@ -144,7 +153,7 @@ def stream_reaches(vmap, gwf, first_cell, ncells):
     x = (j0 + 0.5) * vmap.delr
     y_up = vmap.ylen - i0 * vmap.delc
     y_dn = vmap.ylen - (i0 + ncells) * vmap.delc
-    res = GridIntersect(gwf.modelgrid).intersect(LineString([(x, y_up), (x, y_dn)]))
+    res = GridIntersect(vmap.grid).intersect(LineString([(x, y_up), (x, y_dn)]))
     reaches = []
     for cid, geom, length in zip(
         res["cellids"], res["ixshapes"], res["lengths"], strict=True
@@ -186,7 +195,14 @@ def coastal_ghb(vmap, top, botm, idomain, k11, skip):
             cond = k11[k, icpl] * coast[icpl] * (cell_top - cell_bot) / flow_length
             elevation = 0.5 * (min(cell_top, 0.0) + cell_bot)
             rows.append(
-                ((k, icpl), 0.0, cond, elevation, SEAWATER_CONCENTRATION, "coast")
+                (
+                    vmap.cellid(k, icpl),
+                    0.0,
+                    cond,
+                    elevation,
+                    SEAWATER_CONCENTRATION,
+                    "coast",
+                )
             )
     return rows
 
@@ -205,10 +221,12 @@ def head_obs(vmap, obs, wells):
             continuous[fname] = []
             for name, cid in zip(rec["obsname"], rec["id"], strict=True):
                 x, y = xy.loc[(cid[1] + 1, cid[2] + 1), ["x", "y"]]
-                continuous[fname].append((name, "head", (cid[0], vmap.cell(x, y))))
+                continuous[fname].append(
+                    (name, "head", vmap.cellid(cid[0], vmap.cell(x, y)))
+                )
         else:
             continuous[fname] = [
-                (name, otype, (cid[0], vmap.cell_at_dis(cid[1], cid[2])))
+                (name, otype, vmap.cellid(cid[0], vmap.cell_at_dis(cid[1], cid[2])))
                 for name, otype, cid in zip(
                     rec["obsname"], rec["obstype"], rec["id"], strict=True
                 )
@@ -265,7 +283,7 @@ def wel_spd(vmap, wel):
         rows = []
         for r in d:
             c = r["cellid"]
-            row = [(c[0], vmap.cell_at_dis(c[1], c[2])), r["q"]]
+            row = [vmap.cellid(c[0], vmap.cell_at_dis(c[1], c[2])), r["q"]]
             if "boundname" in d.dtype.names:
                 row.append(r["boundname"])
             rows.append(tuple(row))
@@ -280,7 +298,9 @@ def model_name(kind, variant, grid="vg"):
     return "-".join(parts + [kind, "annual"])
 
 
-def build(kind, grid_ws, dest, variant):
+def build(kind, grid_ws, dest, variant, shape=None):
+    """Build one model on the grid in ``grid_ws``; with ``shape``, the (rows,
+    columns) of a grid of square cells, it is written as a structured model."""
     src = DATA_ROOT / model_name(kind, variant, grid=None)
     coastal = variant == "coastal"
     sim_s = flopy.mf6.MFSimulation.load(sim_ws=src, verbosity_level=0)
@@ -292,36 +312,38 @@ def build(kind, grid_ws, dest, variant):
     ).get_model()
     vertices = grid_model.disv.vertices.array
     cell2d = grid_model.disv.cell2d.array
-    vmap = VoronoiMap(grid_model.modelgrid, s.modelgrid)
-    truth = xr.open_dataset(TRUTH)
+    vmap = VoronoiMap(grid_model.modelgrid, s.modelgrid, shape)
     wells = pd.read_csv(WELL_INFO)
 
     surface = Surface()
     members = surface.members(vmap.grid)
-    top, lake, bed = surface.cells(members)
-    botm = vmap.layers(dis.botm.array)
-    idomain = vmap.layers(dis.idomain.array)
-    idomain[0] = 1
+    lake = None
+    if shape is None:
+        # the shore is on the Voronoi cell faces, so the lake cells are those
+        # inside it
+        lake = shapely.contains_xy(surface.shoreline(), vmap.xc, vmap.yc)
+    top, lake, bed = surface.cells(members, lake)
     # layer 3 is the clay; where there is no clay its cells pass water straight
-    # between layers 2 and 4
-    clay = truth["clay_location"].values[vmap.ri, vmap.ci] == 1
-    idomain[2, ~clay] = -1
-    # MODFLOW 6 starts layer 4 at the bottom of layer 3, so a pass-through cell
-    # takes the bottom of layer 2 and has no thickness
-    botm[2, ~clay] = botm[1, ~clay]
-
-    k11 = truth_k(vmap, truth, nlay)
-    k11[2, clay] = truth["clay_kv"].values[vmap.ri, vmap.ci][clay]
+    # between layers 2 and 4 and have no thickness
+    k11, botm, idomain, clay = aquifer_properties(vmap)
     k33 = vmap.layers(s.npf.k33.array)
     k_s = s.npf.k.array[0]
     k33[0] = float(np.median(s.npf.k33.array[0][k_s < 0.1 * LAKE_K]))
     icelltype = np.zeros((nlay, vmap.ncpl), dtype=int)
     icelltype[0] = 1
-    shape_s = s.sto.sy.array.shape
+    storage_s = aquifer_storage(s.sto, vmap.nrow, vmap.ncol)
     iconvert, ss, sy = (
-        vmap.layers(a.reshape(shape_s))
-        for a in aquifer_storage(s.sto, vmap.nrow, vmap.ncol)
+        vmap.layers(a.reshape(dis.idomain.array.shape)) for a in storage_s
     )
+    # layer 3 takes the properties of the structured model's clay cells, so they
+    # follow the clay of the aquifer dataset
+    clay_s = dis.idomain.array[2].ravel() > 0
+    for arr, arr_s in zip(
+        (k33, iconvert, ss, sy),
+        (s.npf.k33.array.reshape(nlay, -1), *storage_s),
+        strict=True,
+    ):
+        arr[2] = arr_s[2][clay_s][0]
     if kind == "base":
         # the top of the lake cells is the lake surface at its highest level
         top[lake] = LAKE_EXTENT
@@ -332,15 +354,10 @@ def build(kind, grid_ws, dest, variant):
         icelltype[0, lake] = 0
         # the lake cells store water as open water does, with no compressibility
         sy[0, lake], ss[0, lake] = LAKE_SY, 0.0
-        to_layer2 = np.zeros(vmap.ncpl, dtype=bool)
     else:
-        # the lake sits on the aquifer; where its bed is at the bottom of layer
-        # 1, layer 1 has no thickness and passes water straight to layer 2
-        to_layer2 = lake & (bed - LAKE_FLOOR <= 1.0e-6)
-        to_layer1 = lake & ~to_layer2
-        top[to_layer1] = bed[to_layer1]
-        top[to_layer2] = LAKE_FLOOR
-        idomain[0, to_layer2] = -1
+        # the lake sits on the aquifer; the top of the layer 1 cell under it is
+        # the lake bed, which is above the bottom of layer 1 everywhere
+        top[lake] = bed[lake]
 
     # no FloPy header lines, so a rebuild changes only the files whose input
     # changes
@@ -361,32 +378,50 @@ def build(kind, grid_ws, dest, variant):
     gwf = flopy.mf6.ModflowGwf(
         sim, modelname="sv", save_flows=True, newtonoptions="under_relaxation"
     )
-    flopy.mf6.ModflowGwfdisv(
-        gwf,
-        length_units="meters",
-        nlay=nlay,
-        ncpl=vmap.ncpl,
-        nvert=len(vertices),
-        top=top,
-        botm=layered(botm),
-        idomain=layered(idomain),
-        vertices=vertices.tolist(),
-        cell2d=cell2d.tolist(),
-    )
-    flopy.mf6.ModflowGwfic(gwf, strt=vmap.layers(s.ic.strt.array))
+
+    def grid_layers(arr):
+        return [vmap.array(a) for a in layered(arr)]
+
+    if shape is None:
+        flopy.mf6.ModflowGwfdisv(
+            gwf,
+            length_units="meters",
+            nlay=nlay,
+            ncpl=vmap.ncpl,
+            nvert=len(vertices),
+            top=top,
+            botm=layered(botm),
+            idomain=layered(idomain),
+            vertices=vertices.tolist(),
+            cell2d=cell2d.tolist(),
+        )
+    else:
+        flopy.mf6.ModflowGwfdis(
+            gwf,
+            length_units="meters",
+            nlay=nlay,
+            nrow=shape[0],
+            ncol=shape[1],
+            delr=WIDTH / shape[1],
+            delc=LENGTH / shape[0],
+            top=vmap.array(top),
+            botm=grid_layers(botm),
+            idomain=grid_layers(idomain),
+        )
+    flopy.mf6.ModflowGwfic(gwf, strt=vmap.array(vmap.layers(s.ic.strt.array)))
     flopy.mf6.ModflowGwfnpf(
         gwf,
         save_specific_discharge=True,
         k33overk=True,
-        icelltype=layered(icelltype),
-        k=k11,
-        k33=layered(k33),
+        icelltype=grid_layers(icelltype),
+        k=vmap.array(k11),
+        k33=grid_layers(k33),
     )
     flopy.mf6.ModflowGwfsto(
         gwf,
-        iconvert=layered(iconvert),
-        ss=layered(ss),
-        sy=layered(sy),
+        iconvert=grid_layers(iconvert),
+        ss=grid_layers(ss),
+        sy=grid_layers(sy),
         steady_state={0: True},
         transient={1: True},
     )
@@ -400,7 +435,6 @@ def build(kind, grid_ws, dest, variant):
             surface,
             members,
             lake,
-            to_layer2,
             top,
             botm[0],
             kv,
@@ -468,14 +502,18 @@ def seepage_drains(vmap, gwf, top, bottom, kv, lake, stream, mover):
     cells = [int(icpl) for icpl in np.nonzero(land)[0]]
     area = vmap.grid.area[cells]
     rows = drain_rows(
-        [(0, icpl) for icpl in cells], top[cells], bottom[cells], kv[cells], area
+        [vmap.cellid(0, icpl) for icpl in cells],
+        top[cells],
+        bottom[cells],
+        kv[cells],
+        area,
     )
     drain_package(gwf, rows, mover)
     return cells
 
 
 def build_advanced_boundaries(
-    vmap, sim_s, gwf, surface, members, lake, to_layer2, top, bottom, kv, coastal
+    vmap, sim_s, gwf, surface, members, lake, top, bottom, kv, coastal
 ):
     """Stream, lake, unsaturated zone, drain, Water Mover, and multi-aquifer well
     input; returns the cell where the stream leaves the model and a summary."""
@@ -492,7 +530,7 @@ def build_advanced_boundaries(
         packagedata.append(
             (
                 n,
-                (0, icpl),
+                vmap.cellid(0, icpl),
                 length,
                 r0["rwid"],
                 rgrd,
@@ -523,7 +561,8 @@ def build_advanced_boundaries(
         boundnames=True,
         save_flows=True,
         mover=True,
-        unit_conversion=86400.0,
+        length_conversion=1.0,
+        time_conversion=86400.0,
         nreaches=nreach,
         packagedata=packagedata,
         connectiondata=connectiondata,
@@ -541,10 +580,7 @@ def build_advanced_boundaries(
     lak_s = s.lak
     bedleak = float(lak_s.connectiondata.array["bedleak"][0])
     pdata = lak_s.packagedata.array[0]
-    connections = [
-        ((1 if to_layer2[icpl] else 0, int(icpl)), bedleak)
-        for icpl in np.nonzero(lake)[0]
-    ]
+    connections = [(vmap.cellid(0, icpl), bedleak) for icpl in np.nonzero(lake)[0]]
     lake_package(
         gwf,
         connections,
@@ -571,7 +607,7 @@ def build_advanced_boundaries(
         packagedata.append(
             (
                 n,
-                (0, icpl),
+                vmap.cellid(0, icpl),
                 r["landflag"],
                 -1,
                 r["surfdep"],
@@ -607,6 +643,7 @@ def build_advanced_boundaries(
         perioddata=perioddata,
     )
     stepwise_ts(uzf, "sv.uzf.ts", sim_s, series)
+
     # the runoff of each UZF cell goes where it drains over the land surface: the
     # lake, a stream reach, or out of the model at the coast
     reach_cells = {icpl: n for n, (_, _, icpl, _) in enumerate(reaches)}
@@ -621,7 +658,7 @@ def build_advanced_boundaries(
     ]
     to_lake = sum(r[2] == LAKE for r in mvr)
     note = (
-        f"{to_layer2.sum()} connected to layer 2; {len(uz_cells)} UZF cells; runoff "
+        f"{len(uz_cells)} UZF cells; runoff "
         f"from {to_lake} to the lake, {len(mvr) - to_lake} to the stream, "
         f"{len(uz_cells) - len(mvr)} to the coast"
     )
@@ -645,7 +682,7 @@ def build_advanced_boundaries(
             (
                 r["ifno"],
                 r["icon"],
-                (k, vmap.cell_at_dis(i, j)),
+                vmap.cellid(k, vmap.cell_at_dis(i, j)),
                 r["scrn_top"],
                 r["scrn_bot"],
                 r["hk_skin"],
@@ -680,7 +717,7 @@ def build_base_boundaries(vmap, sim_s, gwf, lake, top, bottom, kv):
     rch_spd = []
     for icpl in range(vmap.ncpl):
         b = "lake" if lake[icpl] else "land"
-        rch_spd.append(((0, icpl), f"rch_{b}", b))
+        rch_spd.append((vmap.cellid(0, icpl), f"rch_{b}", b))
     rch = flopy.mf6.ModflowGwfrch(
         gwf,
         pname="rch_0",
@@ -694,7 +731,7 @@ def build_base_boundaries(vmap, sim_s, gwf, lake, top, bottom, kv):
     evt_data = s.get_package("evt").stress_period_data.get_data()
     values = period_values(evt_data, nper, ("surface", "rate", "depth"))
     evt_spd = [
-        ((0, int(icpl)), values["surface"][0], "evt_rate", values["depth"][0])
+        (vmap.cellid(0, icpl), values["surface"][0], "evt_rate", values["depth"][0])
         for icpl in np.nonzero(lake)[0]
     ]
     evt = flopy.mf6.ModflowGwfevt(
@@ -717,7 +754,7 @@ def build_base_boundaries(vmap, sim_s, gwf, lake, top, bottom, kv):
         y = 0.5 * (yt + yb)
         riv_spd.append(
             (
-                (0, icpl),
+                vmap.cellid(0, icpl),
                 float(np.polyval(stage_fit, y)),
                 cond_per_length * length,
                 float(np.polyval(rbot_fit, y)),

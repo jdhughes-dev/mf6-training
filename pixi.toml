@@ -84,6 +84,14 @@ rasterstats = ">=0.21.0,<0.22"
 pymetis = "*"
 h5py = "*"
 
+# Packages that are not on conda-forge. pypestutils generates the
+# synthetic-valley hydraulic conductivity fields, and modflow-grid-utils builds
+# its Voronoi grid with the lake shore on cell faces. Both ship wheels for every
+# platform above.
+[pypi-dependencies]
+pypestutils = ">=0.3.0"
+modflow-grid-utils = ">=0.1.1"
+
 [tasks]
 # Complete the setup once `pixi install` has created the environment: MODFLOW 6,
 # the MODFLOW-family executables, and the git pre-commit hook. The steps run in
@@ -118,17 +126,18 @@ check-exes = "python scripts/check_exes.py"
 update-mf6adj = "pixi update mf6adj"
 # Rebuild the synthetic-valley datasets under examples/data/synthetic-valley/,
 # which are committed, so commit what these rewrite. Run them in this order:
-#  1. build-valley puts the land surface, the lake, the seepage drains, and the
-#     runoff routing from the land surface raster on the base and advanced
-#     models, and writes the lake and runoff data the mf6-adv-* notebooks read.
+#  1. build-valley puts the aquifer properties, and the land surface, the lake,
+#     the seepage drains, and the runoff routing from the land surface raster,
+#     on the base and advanced models, and writes the lake and runoff data the
+#     mf6-adv-* notebooks read.
 #  2. build-coastal makes each annual base and advanced model coastal: a
 #     sea-level general-head boundary along the southern edge. Pass --check to
 #     report drift instead of rewriting them, and --cond-mult to scale the
 #     coastal conductance.
 #  3. build-vg moves the annual base and advanced models onto the Voronoi grid.
-# scripts/write_vg_truth.py then writes the truth from a run of the Voronoi-grid
-# advanced model. Each step runs the models it changes to find their
-# steady-state starting heads.
+# scripts/build_truth_model.py then builds the truth model on a 50.8 m grid, and
+# scripts/write_truth.py writes the truth dataset from a run of it. Each step
+# runs the models it changes to find their steady-state starting heads.
 build-valley = "python scripts/update_structured_models.py"
 build-coastal = "python scripts/build_coastal_datasets.py"
 build-vg = "python scripts/build_vg_models.py"
