@@ -70,7 +70,7 @@ looking for.
 
   | instead of | write |
   |---|---|
-  | "This bears on the augmentation example: the well captures half its water from the stream." | "The well captures half its water from the stream, which is why the augmentation example cannot hold the gauge at its target." |
+  | "This bears on the augmentation example: the well captures half its water from the stream." | "The well captures half its water from the stream, which is why the augmentation example cannot hold the gage at its target." |
 
   The same fault appears as an evaluation bolted onto a finished sentence — "…,
   and that matters here", "…, and this is the practical value of an adjoint".
@@ -125,6 +125,66 @@ looking for.
 - **One name per thing.** "Backward sweep" and "backward solve" for the same
   operation make a student wonder what the difference is. Pick one and keep it,
   in the figure labels as well as the text.
+
+- **Say it directly.** A detour makes the student assemble a meaning the
+  sentence could have stated. The tells are *still to come*, *yet to*, *so far*,
+  *goes on* + *-ing*, *what matters is*, *it is convenient to*, *serves as*, and
+  *thereby*.
+
+  | instead of | write |
+  |---|---|
+  | "What matters is the distribution of thicknesses, not their sum." | "Subsidence depends on the distribution of thicknesses, not on their sum." |
+  | "the excess pore pressure the interbed has yet to dissipate" | "the excess pore pressure remaining in the interbed" |
+
+- **Give each paragraph one point, and state it first.** The first sentence
+  gives the finding, not an announcement that one is coming. Link sentences by
+  repeating the key term, not by a transition word or a synonym.
+
+- **Keep the grammar unambiguous.** Each of these lets a sentence be read two
+  ways.
+  - ***Because* for cause.** *Since* and *as* also refer to time. *While* means
+    "at the same time"; a contrast takes *whereas* or *although*.
+  - ***This* and *these* take a noun.** "This increases drawdown" leaves the
+    student to choose among everything in the sentence before it.
+  - **An opening phrase modifies the subject that follows it.** "Using a finer
+    grid, the drawdown increased" has the drawdown using the grid.
+  - **Put *only*, *also*, and *nearly* beside the word they modify**: "simulates
+    flow only in the upper aquifer".
+  - ***That* defines, *which* adds.** *That* takes no comma; *which* follows one.
+  - **Items in a list share one grammatical form.**
+  - **Hyphenate a compound modifier before its noun**, "fine-grained sand", but
+    not after the verb ("the sand is fine grained") or after an *-ly* adverb
+    ("partially saturated cell").
+  - **Use the serial comma**: "heads, flows, and concentrations".
+
+- **Choose the word that has one meaning.**
+  - *more than* and *less than* for a quantity; *over* and *under* for position.
+  - *based on* modifies a noun; *on the basis of* modifies a verb.
+  - *significant* only for a statistical result; otherwise give the number.
+  - *where* for place, *when* for time, *if* for a condition.
+  - *toward*, not *towards*; *different from*, not *different than*.
+  - Cut *utilize* (use), *a number of* (several, or the number), *in the
+    vicinity of* (near), *on the order of* (about), *located* (usually nothing),
+    *etc.* (name the items, or open with *such as*), and *quite*, *very*,
+    *essentially* (nothing, or the number).
+
+## Numbers
+
+- **Spell out *percent* in the markdown**, with a numeral: "4 percent". The `%`
+  symbol is for axis labels, legends, and printed tables.
+- **Use numerals with units, percentages, and dates, and for 10 and greater.**
+  Spell out a smaller count ("three wells") unless it is grouped with larger
+  ones ("3 of 24 wells"). Do not start a sentence with a numeral. Put a zero
+  before a decimal point ("0.5 m").
+- **Report the figures the data support.** A converted value keeps the
+  precision of the original: about 100 ft is about 30 m, not 30.48 m. A
+  difference between two simulations is exempt, because it measures the
+  calculation and needs the figures that show the difference.
+- **Totals agree with their parts.** Budget terms sum to the total printed
+  beside them, and percentages sum to 100; where rounding prevents it, say so.
+- **Dates are month, day, year**: "June 1, 2003", "January 2016". Never
+  "1 June 2003" or "2003-06-01", including in figure labels and printed output,
+  where a bare `strftime("%Y-%m-%d")` is how the ISO form slips in.
 
 ## Plain language for beginners
 
@@ -189,6 +249,31 @@ used before it is explained is a term the reader has to skip past.
   before", and "as we saw above" silently break when sections are reordered or a
   notebook is split, and they leave a term looking defined when it never was.
 
+- **Use a hydrologic verb only for something water does.** Water drains, flows,
+  and is released from storage. What the model does to its own terms is
+  accounting: mass is transferred, added, or no longer counted. The test is
+  whether the water in the aquifer would do what the verb says.
+
+- **Keep the real flow system distinct from the simulated one.** Write
+  "simulated heads" and "simulated discharge" for model results. A boundary
+  condition represents a river; it is not the river.
+
+- **Drawdown *from* a well, not *in* one.** Drawdown in a well is the water
+  level inside the casing. The same holds for head: *head in the well* is the
+  wellbore, *head in the aquifer* is the cell. Locations keep their own
+  prepositions: drawdown *at* an observation point.
+
+- **A model layer is not an aquifer.** Write "layer 3, which represents the
+  clay", never "the layer 3 aquifer". Use *confining unit*, not *aquitard*,
+  *aquiclude*, or *confining bed*, except in an established term.
+
+- **Do not borrow a word from surface water, finance, or signal processing.**
+  A *reach* is a length of stream, not part of an aquifer; use *portion* or
+  *part*. Do not use *stage* for a head in an aquifer. Compaction does not
+  *accrue*, and a seasonal head change is a *fluctuation*, not a *signal*. Terms
+  the field has adopted stay: *attenuation*, *lumped parameter*, *proxy*. Use
+  *gage* and *streamgage*, not *gauge*.
+
 ## Structure of a notebook
 
 - **Open** with a short "what this notebook covers" section: the goal in one or
@@ -222,10 +307,23 @@ a report:
 - **Letter every panel** and say in the "What to look for" cell which letter
   carries which claim.
 - **Axis labels and legends name the hydrologic quantity and its units**, not
-  the array or the column the plotting code used.
+  the array or the column the plotting code used. Label an axis "head with
+  time", not "head against time".
+- **A subscript that is a label is upright; one that is an index is italic.**
+  Matplotlib mathtext italicizes every letter, so `$K_h$` reads as *K* times
+  *h*. Write `$K_\mathrm{h}$`, `$S_\mathrm{s}$`, and `$r_\mathrm{w}$`, and leave
+  `$x_i$` and `$t_1$` as they are.
 - **Derive limits, ticks, and category lists from the constants that define
   them** rather than hardcoding them, so a figure follows the model when the
   model changes.
+- **Align the axis labels of a multi-panel figure** with `fig.align_labels()`,
+  called once after every label is set.
+- **Keep explanations and lettering clear of the ticks and the data.** The
+  flopy style draws long inward ticks on all four sides, so a legend in a corner
+  lands on them. When one explanation serves every panel, put it below the
+  figure with `fig.legend(..., loc="outside lower center")`.
+- **Use gray between 20 and 70 percent black.** `color="0.9"` is too light for a
+  projector; use `"0.8"`.
 - **Show synthetic-valley results in the display units.** The valley models are
   in meters and days; pass every length, head, flow, and stream flow through
   `to_display()` and label it with `unit()` or `length_name()` from
