@@ -54,6 +54,12 @@ DEFAULT_NOTEBOOKS = (
     "examples/notebooks/mf6-mesh-generation-triangle-voronoi.ipynb",  # ~6 s
     # Structured (DIS) grids over a watershed: constant, variable, and LGR spacing.
     "examples/notebooks/mf6-mesh-generation-rectilinear.ipynb",  # ~9 s
+    # modflow-grid-utils grids of the synthetic valley: structured, triangular with
+    # ghost nodes, Voronoi with Lloyd's method, and layered Voronoi (DISU).
+    "examples/notebooks/mf6-mesh-generation-mgu-structured.ipynb",  # ~3 s
+    "examples/notebooks/mf6-mesh-generation-mgu-triangle.ipynb",  # ~7 s
+    "examples/notebooks/mf6-mesh-generation-mgu-voronoi.ipynb",  # ~5 s
+    "examples/notebooks/mf6-mesh-generation-mgu-layered-voronoi.ipynb",  # ~7 s
     # PRT particle tracking: pathlines through a water-table aquifer.
     "examples/notebooks/mf6-prt-watertable.ipynb",  # ~4 s
     # PRT backward tracking, which is where a well's water comes from.

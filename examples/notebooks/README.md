@@ -154,6 +154,10 @@ commit.
 | [`mf6-mesh-generation-rectilinear`](mf6-mesh-generation-rectilinear.ipynb) | Build structured (DIS) grids over a watershed: constant spacing, variable spacing that refines toward the river, and a local grid refinement (LGR) grid with a nested child. |
 | [`mf6-mesh-generation-gridgen`](mf6-mesh-generation-gridgen.ipynb) | Build a quadtree unstructured (DISV) grid with the Gridgen program, refining cells near the river and the area of interest. |
 | [`mf6-mesh-generation-triangle-voronoi`](mf6-mesh-generation-triangle-voronoi.ipynb) | Build triangular and Voronoi unstructured (DISV) grids over the same watershed with the Triangle program. |
+| [`mf6-mesh-generation-mgu-structured`](mf6-mesh-generation-mgu-structured.ipynb) | Build a regular and a graded structured (DIS) grid of the synthetic valley with modflow-grid-utils, with pass-through cells where the clay is missing, and get the cellids of the lake, wells, and stream for the LAK, MAW, and RIV packages. |
+| [`mf6-mesh-generation-mgu-triangle`](mf6-mesh-generation-mgu-triangle.ipynb) | Build a triangular (DISV) grid of the synthetic valley with modflow-grid-utils, refined around the features and improved, with the ghost nodes of the GNC package, and get the cellids of its LAK, MAW, and RIV packages. |
+| [`mf6-mesh-generation-mgu-voronoi`](mf6-mesh-generation-mgu-voronoi.ipynb) | Build a Voronoi (DISV) grid of the synthetic valley with modflow-grid-utils, refined around the features and smoothed with Lloyd's method, with the lake shore on the cell faces, and get the cellids of its LAK, MAW, and RIV packages. |
+| [`mf6-mesh-generation-mgu-layered-voronoi`](mf6-mesh-generation-mgu-layered-voronoi.ipynb) | Stack a fine Voronoi grid for the upper aquifer over a coarse one for the lower aquifer (DISU) with modflow-grid-utils, joined by vertical ghost nodes, and get the cellids of its LAK, MAW, and RIV packages. |
 
 ### Controlling MODFLOW 6 with the API
 
