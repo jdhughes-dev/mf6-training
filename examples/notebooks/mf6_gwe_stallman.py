@@ -15,6 +15,7 @@ import flopy
 import matplotlib.animation as animation
 import matplotlib.pyplot as plt
 import numpy as np
+from flopy.plot import styles
 from mf6_notebook_helpers import seconds_per_year
 
 
@@ -517,40 +518,46 @@ class StallmanProblem:
         animate = len(tplot) > 1
         label, marker = self._label_marker()
 
-        fig = plt.figure(figsize=(6, 4))
-        ax = fig.add_subplot(1, 1, 1)
-        ax.set_xlim(self.T_az - self.dT, self.T_az + self.dT)
-        ax.set_ylim(self.bot, self.top)
-        ax.set_ylabel("z (m)")
-        ax.set_xlabel("Temperature (deg C)")
+        with styles.USGSPlot():
+            fig, ax = plt.subplots(figsize=(6, 4), layout="constrained")
+            ax.set_xlim(self.T_az - self.dT, self.T_az + self.dT)
+            ax.set_ylim(self.bot, self.top)
+            ax.set_ylabel("Elevation, in meters")
+            ax.set_xlabel("Temperature, in degrees Celsius")
+            heading = styles.heading(ax=ax, heading=" ")
 
-        def update(kplot):
-            for idx in range(len(Tplot)):
-                graph[idx].set_data(Tplot[idx, kplot, :], zplot)
-            t = tplot[kplot]
-            ax.set_title(f"Time = {t:.1f} seconds ({t / seconds_per_year:.4f} years)")
+            def update(kplot):
+                for idx in range(len(Tplot)):
+                    graph[idx].set_data(Tplot[idx, kplot, :], zplot)
+                t = tplot[kplot]
+                heading.set_text(
+                    f"Time = {t:,.0f} seconds ({t / seconds_per_year:.4f} years)"
+                )
 
-        graph = [0] * len(Tplot)
-        for idx in reversed(range(len(Tplot))):  # so graph[0] is plotted on top
-            graph[idx] = ax.plot(
-                [], [], marker[idx], mfc="none", label=label[idx], linewidth=1.0
-            )[0]
-        update(0)
-        ax.legend(loc="lower left")
+            graph = [0] * len(Tplot)
+            for idx in reversed(range(len(Tplot))):  # so graph[0] is plotted on top
+                graph[idx] = ax.plot(
+                    [], [], marker[idx], mfc="none", label=label[idx], linewidth=1.0
+                )[0]
+            update(0)
+            ax.legend(loc="lower left")
 
-        if animate:
-            frames = range(0, tplot.shape[0], framestride)
-            ani = animation.FuncAnimation(fig, update, frames=frames)
-            fpth = self.figs_path / f"{self.sim_name}-temperature.gif"
-            ani.save(fpth, fps=5)
-            print("Animated gif saved to", fpth)
-            plt.close()
-            return ani
+            # save and show inside the style context, so every frame gets its fonts;
+            # the style saves transparent figures, which would let each GIF frame
+            # show through the next
+            if animate:
+                frames = range(0, tplot.shape[0], framestride)
+                ani = animation.FuncAnimation(fig, update, frames=frames)
+                fpth = self.figs_path / f"{self.sim_name}-temperature.gif"
+                ani.save(fpth, fps=5, savefig_kwargs={"transparent": False})
+                print("Animated gif saved to", fpth)
+                plt.close()
+                return ani
 
-        plt.show()
-        fpth = self.figs_path / f"{self.sim_name}-temperature.png"
-        fig.savefig(fpth)
-        print("Figure is saved to", fpth)
+            plt.show()
+            fpth = self.figs_path / f"{self.sim_name}-temperature.png"
+            fig.savefig(fpth)
+            print("Figure is saved to", fpth)
 
     def plot(self, ktau):
         """Static temperature profile at the end of ``ktau`` surface-temperature
