@@ -4,7 +4,7 @@ The three mesh-generation notebooks (gridgen, rectilinear, triangle-voronoi)
 build different grids over the SAME watershed, so they share the problem extent,
 the fine topographic raster, the boundary/stream geometry, and three helpers that
 sample topography onto a grid, flag the cells the river crosses, and draw the
-boundary and streams. That shared setup is kept here so each notebook imports it
+boundary and streams and label the map axes. Lengths are in meters. That shared setup is kept here so each notebook imports it
 instead of repeating ~40 identical lines. Import from the notebook working
 directory (examples/notebooks) so the ``../data`` path resolves.
 """
@@ -17,7 +17,7 @@ import numpy as np
 from mf6_notebook_helpers import string2geom
 from shapely.geometry import LineString
 
-# problem extent and display settings
+# problem extent, in meters, and display settings
 Lx, Ly = 180000, 100000
 extent = (0, Lx, 0, Ly)
 vmin, vmax = 0.0, 100.0
@@ -61,8 +61,12 @@ def river_intersection(grid, all_intersections=False):
 
 
 def draw_boundary_river(ax, river_alpha=1.0):
-    """Draw the watershed boundary (black) and stream segments (blue) on ``ax``."""
-    ax.plot(bp[:, 0], bp[:, 1], "k-")
+    """Draw the watershed boundary (black) and stream segments (blue) on ``ax``,
+    and label its axes in meters."""
+    # above every grid layer, including an LGR child grid drawn over the parent
+    ax.plot(bp[:, 0], bp[:, 1], "k-", zorder=200)
     for sg in sgs:
         sa = np.array(sg)
-        ax.plot(sa[:, 0], sa[:, 1], "b-", alpha=river_alpha)
+        ax.plot(sa[:, 0], sa[:, 1], "b-", alpha=river_alpha, zorder=200)
+    ax.set_xlabel("x, in meters")
+    ax.set_ylabel("y, in meters")

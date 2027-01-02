@@ -309,6 +309,17 @@ a report:
 - **Axis labels and legends name the hydrologic quantity and its units**, not
   the array or the column the plotting code used. Label an axis "head with
   time", not "head against time".
+- **Write every label in one form.** Axis labels, colorbar labels, legend
+  entries, and panel headings are in sentence case (capitalize the first word
+  and proper names only, never all capitals). A quantity with a unit is
+  "Quantity, in unit": "Head, in meters", "Time, in years", "Stream flow, in
+  m$^3$/s". Spell out a unit that is one word or a short name (meters, feet,
+  centimeters, days, years, kilograms, degrees Celsius); use the symbol for a
+  compound unit (m$^3$/d, m/d, mg/L, g/L, kg/m$^3$). A dimensionless quantity
+  is "Capture fraction, dimensionless"; a share is "…, in percent". A count or
+  an index takes no unit: "Number of particles", "Stress period", "Model
+  layer", "Column". Write x and y map axes as "x, in meters" and "y, in
+  meters", using `length_name()` for synthetic-valley results.
 - **A subscript that is a label is upright; one that is an index is italic.**
   Matplotlib mathtext italicizes every letter, so `$K_h$` reads as *K* times
   *h*. Write `$K_\mathrm{h}$`, `$S_\mathrm{s}$`, and `$r_\mathrm{w}$`, and leave

@@ -32,12 +32,12 @@ def total_discharge(sim):
     return total
 
 
-def draw_map(ax, field, delr, delc, levels=None, title=None, vmin=None, vmax=None):
+def draw_map(ax, field, delr, delc, levels=None, heading=None, vmin=None, vmax=None):
     """Draw one masked ``(nrow, ncol)`` field on ``ax``, inactive cells in gray.
     The OLF DIS2D grid is regular, so the array is drawn directly with its cell
     size (row 0 is the north edge). Returns the image, for the color bar."""
     nrow, ncol = field.shape
-    cmap = plt.get_cmap("Blues").with_extremes(bad="0.85")
+    cmap = plt.get_cmap("Blues").with_extremes(bad="0.8")
     extent = [0, ncol * delr, 0, nrow * delc]
     xc = (np.arange(ncol) + 0.5) * delr
     yc = (nrow - 0.5 - np.arange(nrow)) * delc
@@ -54,23 +54,24 @@ def draw_map(ax, field, delr, delc, levels=None, title=None, vmin=None, vmax=Non
     )
     cl = ax.contour(xx, yy, field, levels=levels, colors="black", linewidths=0.6)
     ax.clabel(cl, fmt="%.2f", fontsize=7)
-    ax.set_title(title)
-    ax.set_xlabel("x (m)")
-    ax.set_ylabel("y (m)")
+    if heading is not None:
+        styles.heading(ax=ax, heading=heading)
+    ax.set_xlabel("x, in meters")
+    ax.set_ylabel("y, in meters")
     return im
 
 
 def plot_stage(stage, delr, delc, levels):
     """Map the steady water surface (stage) on a figure of its own."""
     with styles.USGSMap():
-        fig, ax = plt.subplots(figsize=(8, 5), constrained_layout=True)
+        fig, ax = plt.subplots(figsize=(8, 5), layout="constrained")
         im = draw_map(
             ax,
             stage,
             delr,
             delc,
             levels=levels,
-            title="Steady overland flow: water surface (flow west to east)",
+            heading="Steady water surface, flow from west to east",
         )
-        fig.colorbar(im, ax=ax, shrink=0.85, label="Water-surface stage (m)")
+        fig.colorbar(im, ax=ax, shrink=0.85, label="Water-surface stage, in meters")
         plt.show()
